@@ -27,7 +27,7 @@ struct Gem: Identifiable, Equatable {
     var locked: Bool { lockHP > 0 }
 }
 
-struct LockPlacement {
+struct LockPlacement: Equatable {
     let cell: Pos
     let hp: Int
     let timer: Int?
