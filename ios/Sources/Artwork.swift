@@ -173,12 +173,12 @@ struct PalaceScene: View {
             // floating rock / garden base
             ctx.fill(Path(ellipseIn: R(66, 214, 228, 30)), with: col(0x1C84C8, 0.28))
             var island = Path()
-            island.move(to: R(60, 210).origin)
+            island.move(to: CGPoint(x: 60 * k, y: 210 * k + (h - 260 * k) / 2))
             island.addQuadCurve(to: CGPoint(x: 300 * k, y: 210 * k + (h - 260 * k) / 2), control: CGPoint(x: 180 * k, y: 190 * k + (h - 260 * k) / 2))
             island.addQuadCurve(to: CGPoint(x: 265 * k, y: 236 * k + (h - 260 * k) / 2), control: CGPoint(x: 305 * k, y: 232 * k + (h - 260 * k) / 2))
             island.addQuadCurve(to: CGPoint(x: 180 * k, y: 247 * k + (h - 260 * k) / 2), control: CGPoint(x: 235 * k, y: 250 * k + (h - 260 * k) / 2))
             island.addQuadCurve(to: CGPoint(x: 95 * k, y: 236 * k + (h - 260 * k) / 2), control: CGPoint(x: 125 * k, y: 250 * k + (h - 260 * k) / 2))
-            island.addQuadCurve(to: R(60, 210).origin, control: CGPoint(x: 55 * k, y: 232 * k + (h - 260 * k) / 2))
+            island.addQuadCurve(to: CGPoint(x: 60 * k, y: 210 * k + (h - 260 * k) / 2), control: CGPoint(x: 55 * k, y: 232 * k + (h - 260 * k) / 2))
             island.closeSubpath()
             ctx.fill(island, with: linear(0x9FF5C0, 0x35D29A, 0x119783))
             // lawn highlight
