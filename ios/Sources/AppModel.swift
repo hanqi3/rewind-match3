@@ -25,6 +25,7 @@ struct PlaySession: Identifiable {
     let level: LevelDefinition
     let difficulty: DifficultyProfile
     let isTutorial: Bool
+    var demoPreset: String? = nil
 }
 
 @MainActor
@@ -146,6 +147,17 @@ final class AppModel: ObservableObject {
             screen = .main
             tab = .home
             showHelp = true
+        case "win", "lose", "freeze", "rewind", "paused":
+            profile = p
+            screen = .main
+            tab = .map
+            let lv = Levels.all[8]
+            let diff = AdaptiveDifficulty.adjusted(lv, state: p.adaptive, enabled: true)
+            session = PlaySession(level: lv, difficulty: diff, isTutorial: false, demoPreset: demo)
+        case "selftest":
+            profile = p
+            screen = .main
+            tab = .home
         default:
             profile = p
             screen = .main

@@ -7,7 +7,7 @@ struct GameContainer: View {
 
     init(session: PlaySession) {
         self.session = session
-        _engine = StateObject(wrappedValue: GameEngine(level: session.level, difficulty: session.difficulty, demo: session.isTutorial))
+        _engine = StateObject(wrappedValue: GameEngine(level: session.level, difficulty: session.difficulty, demo: session.isTutorial, preset: session.demoPreset ?? ""))
     }
 
     var body: some View {
@@ -153,6 +153,9 @@ struct GameScreen: View {
                 showPause = false
                 app.reportOutcome(session: session, engine: engine)
             }
+        }
+        .onAppear {
+            if session.demoPreset == "paused" { showPause = true }
         }
         .onDisappear {
             engine.cleanup()

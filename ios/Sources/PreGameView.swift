@@ -32,7 +32,6 @@ struct PreGameView: View {
                     CoinBadge(amount: app.profile?.coins ?? 0)
                 }
                 .padding(.horizontal, 14)
-                Spacer(minLength: 2)
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 10) {
                         FrostedCard(padding: 16, radius: 32) {
@@ -177,25 +176,27 @@ struct PreGameView: View {
                         .padding(.horizontal, 13)
                         .scaleEffect(appear ? 1 : 0.94)
                         .opacity(appear ? 1 : 0)
-                        GoldButton(title: level.tutorial ? "开始校准 · 30 秒" : "开始挑战", icon: level.tutorial ? "sparkles" : "play.fill", height: 56, fontSize: 21) {
-                            app.startSession(from: ctx)
-                        }
-                        .padding(.horizontal, 22)
-                        .padding(.top, 2)
-                        Button(action: {
-                            Haptics.tap()
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { app.pregame = nil }
-                        }) {
-                            Text("返回，再准备一下")
-                                .font(.game(13, .heavy))
-                                .foregroundStyle(.white.opacity(0.88))
-                                .padding(.vertical, 5)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(PressableButtonStyle())
-                        Spacer(minLength: 12)
                     }
+                    .padding(.bottom, 6)
                 }
+                VStack(spacing: 4) {
+                    GoldButton(title: level.tutorial ? "开始校准 · 30 秒" : "开始挑战", icon: level.tutorial ? "sparkles" : "play.fill", height: 56, fontSize: 21) {
+                        app.startSession(from: ctx)
+                    }
+                    .padding(.horizontal, 22)
+                    Button(action: {
+                        Haptics.tap()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { app.pregame = nil }
+                    }) {
+                        Text("返回，再准备一下")
+                            .font(.game(12.5, .heavy))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .padding(.vertical, 4)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                }
+                .padding(.bottom, 4)
             }
             .padding(.top, 4)
         }

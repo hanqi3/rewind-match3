@@ -103,6 +103,10 @@ struct MatchInfo {
 
 @MainActor
 final class GameEngine: ObservableObject {
+    /// Global pause multiplier. Production stays at 1.0; the automated
+    /// self-test lowers it so the real async pipeline can run quickly.
+    static var animationScale: Double = 1.0
+
     let level: LevelDefinition
     let difficulty: DifficultyProfile
     let isDemo: Bool
@@ -152,7 +156,7 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    init(level: LevelDefinition, difficulty: DifficultyProfile, demo: Bool = false) {
+    init(level: LevelDefinition, difficulty: DifficultyProfile, demo: Bool = false, preset: String = "") {
         self.level = level
         self.difficulty = difficulty
         self.isDemo = demo
@@ -164,6 +168,45 @@ final class GameEngine: ObservableObject {
         if level.tutorial {
             tutorialStep = 0
             coach = CoachMessage(title: "欢迎来到时砂王庭", text: "我是时钟精灵「嘀嗒」。滑动两颗相邻宝石，让三颗同色连成一线；我带你把时间握在手里。", icon: "sparkles")
+        }
+        applyDemoPreset(preset)
+    }
+
+    /// Visual fixtures for simulator QA/screenshots only. Never reached in a
+    /// normal session because `preset` is empty unless `-demo` was passed.
+    private func applyDemoPreset(_ preset: String) {
+        switch preset {
+        case "win":
+            score = target + Int(Double(target) * 0.17)
+            movesLeft = max(2, movesTotal - 9)
+            crystals = difficulty.crystalRequired
+            lockCount = 0
+            for i in cells.indices where cells[i]?.locked == true {
+                cells[i]?.lockHP = 0
+                cells[i]?.lockTimer = nil
+            }
+            phase = .won
+            stars = 3
+            coinsEarned = level.rewardCoins + stars * 15
+        case "lose":
+            score = max(0, target - 700)
+            movesLeft = 0
+            historyCount = 1
+            timeSand = max(1, timeSand - 1)
+            phase = .lost
+        case "freeze":
+            isFrozen = true
+            freezeSecondsLeft = 3.0
+            for p in [Pos(2, 2), Pos(4, 4), Pos(6, 1)] where cells[p.index]?.locked != true {
+                cells[p.index]?.cracked = true
+            }
+        case "rewind":
+            isRewinding = true
+            busy = true
+            historyCount = 1
+            timeSand = max(1, timeSand - 1)
+        default:
+            break
         }
     }
 
@@ -913,7 +956,7 @@ final class GameEngine: ObservableObject {
     }
 
     private func pause(_ seconds: Double) async {
-        try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+        try? await Task.sleep(nanoseconds: UInt64(max(0, seconds * Self.animationScale) * 1_000_000_000))
     }
 
     func cleanup() {
