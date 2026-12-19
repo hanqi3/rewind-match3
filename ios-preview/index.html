@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#4aa8f5">
+<title>倒带三消 · iOS 交互预览</title>
+<link rel="icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="glow glow-a"></div><div class="glow glow-b"></div>
+<main class="desktop-layout">
+  <aside class="side">
+    <div class="side-kicker"><span class="dot"></span> INTERACTIVE PROTOTYPE</div>
+    <h1 class="side-title">倒带三消<small>iOS 交互预览</small></h1>
+    <p class="side-sub">Royal Match 风格的亮色王国 × 「倒带是资源」的时间玩法。先看颜值，再亲自玩一局。</p>
+    <div class="side-badges"><span class="badge"><i>◆</i> WebGL 实时天空</span><span class="badge"><i>✦</i> 可玩三消</span><span class="badge"><i>◈</i> 无侧载</span></div>
+    <nav class="jump" id="jump">
+      <button data-jump="login"><b>01</b> 登录</button>
+      <button data-jump="home"><b>02</b> 王国</button>
+      <button data-jump="map"><b>03</b> 冒险地图</button>
+      <button data-jump="pregame"><b>04</b> 关卡开局</button>
+      <button data-jump="game"><b>05</b> 可玩对局</button>
+      <button data-jump="profile"><b>06</b> 我的 / 设置</button>
+    </nav>
+    <div class="side-tip">
+      <div class="tip-title">试一试这些交互</div>
+      <p>· 滑动或点击交换相邻宝石</p>
+      <p>· 点右上角「倒带」花 1 时砂回退，连续倒带会叠加裂缝</p>
+      <p>· 消除带裂缝的宝石 → 冻结 3 秒，期间无限交换</p>
+      <p>· 用下方三种道具清列 / 清行 / 洗牌</p>
+    </div>
+    <div class="side-note">原型数值已调低，仅用于体验界面与手感。<br>Figma 文件需要你的 Figma 登录授权，本页先提供可直接玩的 WebGL 预览。</div>
+  </aside>
+
+  <div class="stage-wrap" id="stageWrap">
+    <div class="phone-frame" id="phone">
+      <div class="notch"></div>
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <div class="app" id="app"></div>
+      <div class="home-indicator"></div>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<!-- SVG gem library -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- #0 amber diamond -->
+    <radialGradient id="g0a" cx="35%" cy="28%" r="85%"><stop offset="0" stop-color="#fffbe0"/><stop offset=".32" stop-color="#ffe066"/><stop offset=".72" stop-color="#ffb52b"/><stop offset="1" stop-color="#e97810"/></radialGradient>
+    <radialGradient id="g0b" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#fff5b0"/><stop offset=".7" stop-color="#ffc93f"/><stop offset="1" stop-color="#f08f12"/></radialGradient>
+    <!-- #1 pink hex -->
+    <radialGradient id="g1a" cx="35%" cy="25%" r="90%"><stop offset="0" stop-color="#fff0fa"/><stop offset=".3" stop-color="#ffa1dc"/><stop offset=".72" stop-color="#f255b5"/><stop offset="1" stop-color="#c12b8d"/></radialGradient>
+    <radialGradient id="g1b" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#ffe0f4"/><stop offset=".65" stop-color="#ff8bd4"/><stop offset="1" stop-color="#e04aa8"/></radialGradient>
+    <!-- #2 green square -->
+    <radialGradient id="g2a" cx="34%" cy="26%" r="90%"><stop offset="0" stop-color="#f0fff0"/><stop offset=".3" stop-color="#9af0b0"/><stop offset=".72" stop-color="#42d47a"/><stop offset="1" stop-color="#1d9a55"/></radialGradient>
+    <radialGradient id="g2b" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#d9ffe2"/><stop offset=".65" stop-color="#72e698"/><stop offset="1" stop-color="#2fb667"/></radialGradient>
+    <!-- #3 blue drop -->
+    <radialGradient id="g3a" cx="35%" cy="25%" r="90%"><stop offset="0" stop-color="#effdff"/><stop offset=".3" stop-color="#9ee9ff"/><stop offset=".72" stop-color="#45bdf5"/><stop offset="1" stop-color="#1d7fd4"/></radialGradient>
+    <radialGradient id="g3b" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#e0f9ff"/><stop offset=".65" stop-color="#7bdcff"/><stop offset="1" stop-color="#35a4e8"/></radialGradient>
+    <!-- #4 purple star -->
+    <radialGradient id="g4a" cx="35%" cy="25%" r="90%"><stop offset="0" stop-color="#f7efff"/><stop offset=".3" stop-color="#cbb2ff"/><stop offset=".72" stop-color="#9a78f5"/><stop offset="1" stop-color="#6445c9"/></radialGradient>
+    <radialGradient id="g4b" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#efe4ff"/><stop offset=".65" stop-color="#b89cff"/><stop offset="1" stop-color="#805ce0"/></radialGradient>
+    <!-- #5 cyan circle -->
+    <radialGradient id="g5a" cx="35%" cy="25%" r="90%"><stop offset="0" stop-color="#f0fdff"/><stop offset=".3" stop-color="#9df4ff"/><stop offset=".72" stop-color="#47d2f0"/><stop offset="1" stop-color="#1b93bd"/></radialGradient>
+    <radialGradient id="g5b" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#dffbff"/><stop offset=".65" stop-color="#7fe9ff"/><stop offset="1" stop-color="#34b7db"/></radialGradient>
+    <radialGradient id="gloss" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".92"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="fshadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="1.8" stdDeviation="1.4" flood-color="#2b2a7a" flood-opacity=".3"/></filter>
+
+    <symbol id="gem-0" viewBox="0 0 100 100">
+      <g filter="url(#fshadow)">
+        <rect x="23" y="23" width="54" height="54" rx="8" transform="rotate(45 50 50)" fill="#b3650a"/>
+        <rect x="24.5" y="24.5" width="51" height="51" rx="7" transform="rotate(45 50 50)" fill="url(#g0a)" stroke="#fff3b0" stroke-opacity=".65" stroke-width="2"/>
+        <rect x="34" y="34" width="32" height="32" rx="5" transform="rotate(45 50 50)" fill="none" stroke="url(#g0b)" stroke-width="3" opacity=".95"/>
+        <ellipse cx="40" cy="34" rx="16" ry="8" transform="rotate(-35 40 34)" fill="url(#gloss)" opacity=".85"/>
+        <circle cx="35" cy="35" r="3" fill="#fff" opacity=".9"/>
+      </g>
+    </symbol>
+    <symbol id="gem-1" viewBox="0 0 100 100">
+      <g filter="url(#fshadow)">
+        <path d="M50 12 83 31 83 69 50 88 17 69 17 31Z" fill="#9a1d6f"/>
+        <path d="M50 15 80 32.5 80 67.5 50 85 20 67.5 20 32.5Z" fill="url(#g1a)" stroke="#ffd7f2" stroke-opacity=".75" stroke-width="2.4"/>
+        <path d="M50 26 70 37.5 70 62.5 50 74 30 62.5 30 37.5Z" fill="none" stroke="url(#g1b)" stroke-width="3.2"/>
+        <ellipse cx="39" cy="34" rx="16" ry="7" transform="rotate(-35 39 34)" fill="url(#gloss)" opacity=".85"/>
+        <circle cx="35" cy="36" r="3" fill="#fff" opacity=".9"/>
+      </g>
+    </symbol>
+    <symbol id="gem-2" viewBox="0 0 100 100">
+      <g filter="url(#fshadow)">
+        <rect x="18" y="18" width="64" height="64" rx="19" fill="#177f44"/>
+        <rect x="19.5" y="19.5" width="61" height="61" rx="18" fill="url(#g2a)" stroke="#d6ffe0" stroke-opacity=".8" stroke-width="2.6"/>
+        <rect x="30" y="30" width="40" height="40" rx="11" fill="none" stroke="url(#g2b)" stroke-width="3.4"/>
+        <ellipse cx="39" cy="31" rx="17" ry="7.5" transform="rotate(-28 39 31)" fill="url(#gloss)" opacity=".85"/>
+        <circle cx="34" cy="34" r="3" fill="#fff" opacity=".9"/>
+      </g>
+    </symbol>
+    <symbol id="gem-3" viewBox="0 0 100 100">
+      <g filter="url(#fshadow)">
+        <path d="M50 10C50 10 80 42 80 61a30 30 0 0 1-60 0C20 42 50 10 50 10Z" fill="#155fa8"/>
+        <path d="M50 14C50 14 77 43 77 60a27 27 0 0 1-54 0C23 43 50 14 50 14Z" fill="url(#g3a)" stroke="#d5f6ff" stroke-opacity=".8" stroke-width="2.6"/>
+        <path d="M50 28C50 28 67 48 67 61a17 17 0 0 1-34 0C33 48 50 28 50 28Z" fill="none" stroke="url(#g3b)" stroke-width="3.4"/>
+        <ellipse cx="40" cy="40" rx="14" ry="22" transform="rotate(20 40 40)" fill="url(#gloss)" opacity=".7"/>
+        <circle cx="36" cy="35" r="3.2" fill="#fff" opacity=".92"/>
+      </g>
+    </symbol>
+    <symbol id="gem-4" viewBox="0 0 100 100">
+      <g filter="url(#fshadow)">
+        <path d="M50 7 61.5 36 93 38 68.5 58 76 89 50 72 24 89 31.5 58 7 38 38.5 36Z" fill="#4b2fa3"/>
+        <path d="M50 11 60 37 89 39 66.5 57 73 84 50 69 27 84 33.5 57 11 39 40 37Z" fill="url(#g4a)" stroke="#eadfff" stroke-opacity=".8" stroke-width="2.4"/>
+        <path d="M50 24 56 41 74 42 60 53 64.5 70 50 61 35.5 70 40 53 26 42 44 41Z" fill="none" stroke="url(#g4b)" stroke-width="3.2"/>
+        <ellipse cx="38" cy="32" rx="13" ry="6.5" transform="rotate(-32 38 32)" fill="url(#gloss)" opacity=".85"/>
+        <circle cx="35" cy="35" r="2.8" fill="#fff" opacity=".9"/>
+      </g>
+    </symbol>
+    <symbol id="gem-5" viewBox="0 0 100 100">
+      <g filter="url(#fshadow)">
+        <circle cx="50" cy="50" r="35" fill="#117294"/>
+        <circle cx="50" cy="50" r="33.2" fill="url(#g5a)" stroke="#d4f8ff" stroke-opacity=".8" stroke-width="2.5"/>
+        <circle cx="50" cy="50" r="21" fill="none" stroke="url(#g5b)" stroke-width="3.4"/>
+        <ellipse cx="39" cy="32" rx="17" ry="8" transform="rotate(-30 39 32)" fill="url(#gloss)" opacity=".85"/>
+        <circle cx="34" cy="34" r="3.1" fill="#fff" opacity=".92"/>
+      </g>
+    </symbol>
+    <symbol id="ic-lock" viewBox="0 0 64 64">
+      <rect x="10" y="8" width="44" height="48" rx="14" fill="#232a67" stroke="#101643" stroke-width="3"/>
+      <rect x="14" y="12" width="36" height="40" rx="11" fill="#2e3877" stroke="#4b5ba8" stroke-width="2"/>
+      <path d="M23 30v-5a9 9 0 0 1 18 0v5" fill="none" stroke="#c7d6ff" stroke-width="6" stroke-linecap="round"/>
+      <rect x="19" y="28" width="26" height="19" rx="6" fill="#dbe6ff"/>
+      <circle cx="32" cy="36" r="3.4" fill="#3a4990"/><rect x="30.5" y="37" width="3" height="7" rx="1.5" fill="#3a4990"/>
+    </symbol>
+  </defs>
+</svg>
+<script>
+window.__errs = [];
+window.addEventListener('error', function (e) { window.__errs.push(String((e && e.message) || e)); });
+window.addEventListener('unhandledrejection', function (e) { window.__errs.push('rejection: ' + String((e && e.reason && (e.reason.stack || e.reason.message)) || e)); });
+</script>
+<script src="app.js"></script>
+</body>
+</html>
