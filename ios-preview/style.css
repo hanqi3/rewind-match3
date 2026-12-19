@@ -388,6 +388,46 @@ body.unframed .screen{padding-top:max(18px,env(safe-area-inset-top))}
 @keyframes vhsSweep{0%{background-position:0 0,0 0}50%{background-position:0 12px,0 0}100%{background-position:0 -8px,0 0}}
 .rewind-fx .big{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%) skewX(-8deg);font-size:52px;font-weight:900;letter-spacing:.06em;color:#fff;text-shadow:4px 0 0 #ff38c7,-4px 0 0 #31e9ff,0 0 24px rgba(255,255,255,.7);animation:vhsJitter .16s steps(2) infinite;white-space:nowrap}
 .rewind-fx .tag{position:absolute;left:50%;top:54%;transform:translateX(-50%);color:#fff;background:rgba(20,15,60,.72);border:1px solid rgba(255,255,255,.4);padding:5px 14px;border-radius:8px;font-size:12px;font-weight:800;letter-spacing:.1em}
+
+/* ================= special pieces ================= */
+.special-piece{filter:drop-shadow(0 3px 3px rgba(20,20,90,.35)) drop-shadow(0 0 5px rgba(255,255,255,.45));z-index:2}
+.gem.special-piece{inset:-4%}
+.cell.has-special.sp-rocket{background:radial-gradient(circle at 38% 26%,#fff 0%,#ffe9df 46%,#ffb8a6 100%);box-shadow:inset 0 2px 0 #fff,inset 0 -3px 5px rgba(200,60,80,.32),0 1px 3px rgba(150,40,60,.35)}
+.cell.has-special.sp-tnt{background:radial-gradient(circle at 38% 26%,#fffdf0 0%,#fff0a8 48%,#ffc85e 100%);box-shadow:inset 0 2px 0 #fff,inset 0 -3px 5px rgba(200,110,20,.35),0 1px 3px rgba(150,90,10,.35)}
+.cell.has-special.sp-light{background:radial-gradient(circle at 40% 30%,#7a6aff 0%,#4738b8 46%,#22185f 100%);box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset 0 -3px 6px rgba(20,10,80,.6),0 0 10px rgba(160,140,255,.75)}
+.cell.has-special.sp-propeller{background:radial-gradient(circle at 38% 26%,#ffffff 0%,#dff7ff 46%,#93d4ff 100%);box-shadow:inset 0 2px 0 #fff,inset 0 -3px 5px rgba(40,110,190,.35),0 1px 3px rgba(30,100,170,.35)}
+.special-piece svg{display:block}
+.sp-rocket.vert svg{transform:rotate(-90deg)}
+.sp-rocket{animation:spRocketPulse 1.7s ease-in-out infinite}
+@keyframes spRocketPulse{0%,100%{filter:drop-shadow(0 3px 3px rgba(20,20,90,.35)) drop-shadow(0 0 4px rgba(255,180,150,.6))}50%{filter:drop-shadow(0 3px 3px rgba(20,20,90,.35)) drop-shadow(0 0 11px rgba(255,210,140,.95)) brightness(1.08)}}
+.sp-tnt{animation:spTntFlicker .9s ease-in-out infinite}
+@keyframes spTntFlicker{0%,100%{filter:drop-shadow(0 3px 3px rgba(20,20,90,.35)) drop-shadow(0 0 4px rgba(255,150,100,.55))}45%{filter:drop-shadow(0 3px 3px rgba(20,20,90,.35)) drop-shadow(0 0 10px rgba(255,220,110,.95)) brightness(1.13)}}
+.sp-light{animation:spLightPulse 1.8s ease-in-out infinite}
+@keyframes spLightPulse{0%,100%{filter:drop-shadow(0 2px 2px rgba(20,20,90,.28)) drop-shadow(0 0 6px rgba(255,200,255,.75))}50%{filter:drop-shadow(0 2px 2px rgba(20,20,90,.28)) drop-shadow(0 0 15px rgba(180,220,255,1)) brightness(1.12)}}
+.sp-light svg{animation:spLightTurn 7s linear infinite}
+@keyframes spLightTurn{50%{transform:rotate(180deg) scale(1.04)}100%{transform:rotate(360deg)}}
+.sp-propeller{filter:drop-shadow(0 3px 3px rgba(20,20,90,.35)) drop-shadow(0 0 5px rgba(130,220,255,.65))}
+.sp-propeller svg{animation:spPropSpin 4.6s linear infinite}
+@keyframes spPropSpin{to{transform:rotate(360deg)}}
+.sp-aura{position:absolute;inset:2px;border-radius:50%;pointer-events:none;z-index:0;opacity:0}
+.cell.has-special.sp-light .sp-aura{opacity:.85;inset:-4px;background:conic-gradient(from 0deg,#ffe45e,#ff8ad8,#a68cff,#63e8ff,#b4ff9c,#ffe45e);filter:blur(6px);animation:auraSpin 3.2s linear infinite}
+@keyframes auraSpin{to{transform:rotate(360deg)}}
+.cell.has-special.sp-tnt .cell.has-special.sp-rocket{isolation:isolate}
+.fx-beam{position:absolute;z-index:26;pointer-events:none;border-radius:16px;will-change:transform,opacity}
+.fx-beam.h{background:linear-gradient(90deg,rgba(255,246,180,0) 0%,rgba(255,240,150,.9) 12%,#fff 50%,rgba(255,240,150,.9) 88%,rgba(255,246,180,0) 100%);box-shadow:0 0 24px #ffd95c,0 0 46px rgba(255,190,80,.65);animation:beamH .55s cubic-bezier(.2,.8,.3,1) forwards}
+.fx-beam.v{background:linear-gradient(180deg,rgba(255,246,180,0) 0%,rgba(255,240,150,.9) 12%,#fff 50%,rgba(255,240,150,.9) 88%,rgba(255,246,180,0) 100%);box-shadow:0 0 24px #ffd95c,0 0 46px rgba(255,190,80,.65);animation:beamV .55s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes beamH{0%{transform:scaleX(.08);opacity:0}22%{opacity:1}68%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+@keyframes beamV{0%{transform:scaleY(.08);opacity:0}22%{opacity:1}68%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+.fx-boom{position:absolute;z-index:27;border-radius:50%;pointer-events:none;background:radial-gradient(circle,#fff 0%,#fff6c9 12%,#ffe067 25%,#ff9b3d 42%,rgba(255,90,110,.7) 56%,rgba(255,90,110,0) 72%);box-shadow:0 0 40px rgba(255,190,90,.65);animation:boom .62s cubic-bezier(.15,.8,.3,1) forwards}
+.fx-boom.whirl{background:radial-gradient(circle,#fff 0%,#d6fbff 14%,#7fe9ff 28%,#6a9cff 46%,rgba(130,120,255,.5) 58%,rgba(130,120,255,0) 72%);box-shadow:0 0 34px rgba(120,200,255,.75);animation-duration:.5s}
+@keyframes boom{0%{transform:scale(.18);opacity:0}16%{opacity:1}55%{opacity:.92}100%{transform:scale(1.12);opacity:0}}
+.fx-light{position:absolute;z-index:27;border-radius:50%;pointer-events:none;background:conic-gradient(from 20deg,#ffe45e,#ff8ad8,#a68cff,#63e8ff,#b4ff9c,#ffe45e);filter:blur(2px);mix-blend-mode:screen;animation:lightWave .72s ease-out forwards}
+@keyframes lightWave{0%{transform:scale(.05) rotate(0);opacity:0}20%{opacity:.95}70%{opacity:.6}100%{transform:scale(1.08) rotate(110deg);opacity:0}}
+.fx-fly{position:absolute;width:42px;height:42px;z-index:30;pointer-events:none;filter:drop-shadow(0 0 8px rgba(140,230,255,.9))}
+.fx-fly svg{width:100%;height:100%;display:block}
+.banner.combo{max-width:92%;border-color:rgba(150,230,255,.65);background:linear-gradient(180deg,rgba(38,24,96,.95),rgba(30,18,80,.97))}
+.banner.combo b{color:#fff2a8;text-shadow:0 2px 0 rgba(100,40,0,.5),0 0 14px rgba(255,210,120,.55)}
+.banner.combo small{white-space:normal;line-height:1.4;font-size:10px}
 @keyframes vhsJitter{0%{transform:translate(-50%,-50%) skewX(-8deg)}50%{transform:translate(calc(-50% + 5px),calc(-50% - 2px)) skewX(-8deg) scaleY(1.04)}100%{transform:translate(calc(-50% - 3px),-50%) skewX(-8deg)}}
 .app.rewinding .board{animation:vhsBoard .45s steps(2) infinite}
 @keyframes vhsBoard{0%{filter:hue-rotate(20deg) contrast(1.15);transform:translateX(-2px) scaleY(1.01)}50%{filter:hue-rotate(-30deg) saturate(1.4);transform:translateX(3px) scaleY(.985)}100%{filter:hue-rotate(0);transform:none}}

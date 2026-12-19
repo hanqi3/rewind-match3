@@ -200,6 +200,11 @@ function sfx(kind, n = 1) {
     case 'win': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .28, 'triangle', .065, i * .11)); break;
     case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(f, .26, 'sine', .055, i * .14)); break;
     case 'lock': tone(220, .1, 'square', .04); tone(180, .14, 'square', .035, .06); break;
+    case 'rocket': tone(900, .22, 'sawtooth', .04, 0, 180); tone(1200, .12, 'triangle', .04, .05, 300); break;
+    case 'tnt': tone(120, .3, 'square', .06, 0, 42); tone(80, .35, 'sawtooth', .05, .03, 35); tone(520, .1, 'triangle', .04); break;
+    case 'light': [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, .24, 'sine', .045, i * .045)); break;
+    case 'propeller': tone(520, .08, 'triangle', .05, 0, 1040); tone(760, .1, 'triangle', .045, .08, 1280); break;
+    case 'combo': [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, .22, 'triangle', .055, i * .055)); break;
   }
 }
 function buzz(ms = 12) { if (state.haptic && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } }
@@ -340,7 +345,7 @@ function renderPreGame(id) {
           <div class="stat"><i>🔒</i><b>${info.timedLocks + 1}</b><span>时间锁</span></div>
           <div class="stat"><i>⏳</i><b>3</b><span>初始时砂</span></div>
         </div>
-        <div class="tip-strip"><i>⏳</i><span>四连生成<b>时间晶体</b> · 消除晶体补充 1 枚时砂 · 本关初始时砂 ×3</span></div>
+        <div class="tip-strip"><i>⏳</i><span>四连 → <b>火箭</b> · 2×2 → <b>螺旋桨</b> · L/T → <b>TNT</b> · 五连 → <b>光球</b> · 生成特殊棋子补 1 时砂</span></div>
         <div class="aura-card">
           <div class="aura-top"><span class="aura-ic">⚡</span><div><b>智能节奏 · ${aura.mode}</b><small>AURA 根据最近 5 局表现微调 · 示意</small></div><span class="pct">把握度 ${aura.skill}%</span></div>
           <div class="aura-bar"><i style="width:${aura.skill}%"></i></div>
@@ -363,21 +368,27 @@ const CELL_COUNT = 64;
 const idxAt = (r, c) => r * 8 + c;
 const inside = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 const adjacent = (a, b) => { const ar = Math.floor(a / 8), ac = a % 8, br = Math.floor(b / 8), bc = b % 8; return Math.abs(ar - br) + Math.abs(ac - bc) === 1; };
-function makeCell(type, opts = {}) { return { type: type ?? randType(), cracked: !!opts.cracked, lockHP: opts.lockHP || 0, lockTimer: opts.lockTimer || 0, special: !!opts.special }; }
+function makeCell(type, opts = {}) { return { type: type ?? randType(), cracked: !!opts.cracked, lockHP: opts.lockHP || 0, lockTimer: opts.lockTimer || 0, special: opts.special || null, dir: opts.dir || null }; }
+const SPECIAL_NAME = { rocket: '火箭', tnt: 'TNT', light: '光球', propeller: '螺旋桨' };
+const COLOR_NAME = ['金色', '玫红', '翠绿', '湛蓝', '星紫', '青色'];
+const isColor = c => !!(c && c.lockHP <= 0 && c.type != null && !c.special);
+const isTile = c => !!(c && c.lockHP <= 0 && c.type != null); // for colour runs: specials keep their gem colour
+const isFrozen = () => !!(G && G.freezeUntil > performance.now());
 function snapshot() { return { cells: G.cells.map(c => c ? { ...c } : null), score: G.score, movesLeft: G.movesLeft }; }
 function restoreSnapshot(s) { G.cells = s.cells.map(c => c ? { ...c } : null); G.score = s.score; G.movesLeft = s.movesLeft; G.selected = null; G.toolMode = null; }
 function locksLeft() { return G.cells.filter(c => c && c.lockHP > 0).length; }
 function cracksCount() { return G.cells.filter(c => c && c.cracked).length; }
 
+/* ================= match analysis & special-piece creation ================= */
 function analyze(cells, spawnHint = null) {
   const runsH = [], runsV = [];
   for (let r = 0; r < 8; r++) {
     let c = 0;
     while (c < 8) {
       const cc = cells[idxAt(r, c)];
-      if (!cc || cc.lockHP > 0) { c++; continue; }
+      if (!isTile(cc)) { c++; continue; }
       let e = c + 1;
-      while (e < 8) { const nx = cells[idxAt(r, e)]; if (!nx || nx.lockHP > 0 || nx.type !== cc.type) break; e++; }
+      while (e < 8) { const nx = cells[idxAt(r, e)]; if (!isTile(nx) || nx.type !== cc.type) break; e++; }
       if (e - c >= 3) { const run = []; for (let k = c; k < e; k++) run.push(idxAt(r, k)); runsH.push(run); }
       c = e;
     }
@@ -386,55 +397,94 @@ function analyze(cells, spawnHint = null) {
     let r = 0;
     while (r < 8) {
       const cc = cells[idxAt(r, c)];
-      if (!cc || cc.lockHP > 0) { r++; continue; }
+      if (!isTile(cc)) { r++; continue; }
       let e = r + 1;
-      while (e < 8) { const nx = cells[idxAt(e, c)]; if (!nx || nx.lockHP > 0 || nx.type !== cc.type) break; e++; }
+      while (e < 8) { const nx = cells[idxAt(e, c)]; if (!isTile(nx) || nx.type !== cc.type) break; e++; }
       if (e - r >= 3) { const run = []; for (let k = r; k < e; k++) run.push(idxAt(k, c)); runsV.push(run); }
       r = e;
     }
   }
-  if (!runsH.length && !runsV.length) return null;
+  // 2x2 square of the same colour → propeller
+  const blocks = [];
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
+    const a = cells[idxAt(r, c)];
+    if (!isTile(a) || a.lockTimer > 0) continue;
+    if (isTile(cells[idxAt(r, c + 1)]) && cells[idxAt(r, c + 1)].type === a.type && isTile(cells[idxAt(r + 1, c)]) && cells[idxAt(r + 1, c)].type === a.type && isTile(cells[idxAt(r + 1, c + 1)]) && cells[idxAt(r + 1, c + 1)].type === a.type) blocks.push([idxAt(r, c), idxAt(r, c + 1), idxAt(r + 1, c), idxAt(r + 1, c + 1)]);
+  }
+  if (!runsH.length && !runsV.length && !blocks.length) return null;
   const H = new Set(), V = new Set(), all = new Set();
   runsH.forEach(run => run.forEach(i => { H.add(i); all.add(i); }));
   runsV.forEach(run => run.forEach(i => { V.add(i); all.add(i); }));
+  blocks.forEach(b => b.forEach(i => all.add(i)));
   const intersections = [...H].filter(i => V.has(i));
   const collapse = new Set();
   intersections.forEach(i => { const r = Math.floor(i / 8), c = i % 8; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (inside(r + dr, c + dc)) collapse.add(idxAt(r + dr, c + dc)); });
   const clearSet = new Set([...all, ...collapse]);
-  let spawn = null;
-  const longRuns = [...runsH, ...runsV].filter(run => run.length >= 4);
-  if (longRuns.length) {
-    const run = (spawnHint != null && longRuns.find(rr => rr.includes(spawnHint))) || longRuns[0];
-    spawn = (spawnHint != null && run.includes(spawnHint)) ? spawnHint : run[Math.floor(run.length / 2)];
-    if (cells[spawn] && cells[spawn].lockHP > 0) spawn = run.find(i => cells[i] && cells[i].lockHP <= 0) ?? null;
-  }
-  return { all, H, V, intersections, collapse, clearSet, spawn, longRuns, runsH, runsV };
+
+  const specials = [], used = new Set();
+  const pickIn = list => {
+    if (spawnHint != null && list.includes(spawnHint) && !used.has(spawnHint) && isColor(cells[spawnHint])) return spawnHint;
+    const mid = list[Math.floor(list.length / 2)];
+    if (!used.has(mid) && isColor(cells[mid])) return mid;
+    return list.find(i => !used.has(i) && isColor(cells[i])) ?? null;
+  };
+  const pushSpecial = (idx, special, dir = null) => { if (idx == null || used.has(idx)) return; const src = cells[idx]; if (!isColor(src)) return; used.add(idx); specials.push({ idx, special, dir, type: src.type }); };
+  const longRunsAll = [...runsH, ...runsV].filter(r => r.length >= 4);
+
+  // 1) five (or more) in a straight line → Light Ball
+  [...runsH, ...runsV].filter(r => r.length >= 5).forEach(run => { const idx = pickIn(run); pushSpecial(idx, 'light'); run.forEach(i => used.add(i)); });
+  // 2) L / T intersections → TNT (and its signature 3x3 collapse)
+  intersections.forEach(idx => {
+    const hr = runsH.find(r => r.includes(idx)), vr = runsV.find(r => r.includes(idx));
+    if (!hr || !vr) return;
+    if (hr.length >= 5 || vr.length >= 5) { hr.forEach(i => used.add(i)); vr.forEach(i => used.add(i)); return; }
+    if (!used.has(idx)) pushSpecial(idx, 'tnt');
+    hr.forEach(i => used.add(i)); vr.forEach(i => used.add(i));
+  });
+  // 3) 2x2 square → Propeller
+  blocks.forEach(block => { if (block.some(i => used.has(i))) return; const idx = pickIn(block); pushSpecial(idx, 'propeller'); block.forEach(i => used.add(i)); });
+  // 4) four in a line → Rocket (horizontal clears the row, vertical clears the column)
+  longRunsAll.filter(r => r.length === 4).forEach(run => {
+    if (run.some(i => used.has(i))) return;
+    const idx = pickIn(run); const dir = runsH.includes(run) ? 'h' : 'v';
+    pushSpecial(idx, 'rocket', dir);
+    run.forEach(i => used.add(i));
+  });
+  return { all, H, V, intersections, collapse, clearSet, spawn: specials[0]?.idx ?? null, specials, longRuns: longRunsAll, runsH, runsV };
 }
 function quickMatch(cells) {
   for (let r = 0; r < 8; r++) for (let c = 0; c < 6; c++) {
     const a = cells[idxAt(r, c)], b = cells[idxAt(r, c + 1)], d = cells[idxAt(r, c + 2)];
-    if (a && b && d && a.lockHP <= 0 && b.lockHP <= 0 && d.lockHP <= 0 && a.type === b.type && b.type === d.type) return true;
+    if (isTile(a) && isTile(b) && isTile(d) && a.type === b.type && b.type === d.type) return true;
   }
   for (let c = 0; c < 8; c++) for (let r = 0; r < 6; r++) {
     const a = cells[idxAt(r, c)], b = cells[idxAt(r + 1, c)], d = cells[idxAt(r + 2, c)];
-    if (a && b && d && a.lockHP <= 0 && b.lockHP <= 0 && d.lockHP <= 0 && a.type === b.type && b.type === d.type) return true;
+    if (isTile(a) && isTile(b) && isTile(d) && a.type === b.type && b.type === d.type) return true;
+  }
+  return false;
+}
+function has2x2(cells) {
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
+    const a = cells[idxAt(r, c)];
+    if (isTile(a) && isTile(cells[idxAt(r, c + 1)]) && cells[idxAt(r, c + 1)].type === a.type && isTile(cells[idxAt(r + 1, c)]) && cells[idxAt(r + 1, c)].type === a.type && isTile(cells[idxAt(r + 1, c + 1)]) && cells[idxAt(r + 1, c + 1)].type === a.type) return true;
   }
   return false;
 }
 function hasMove(cells) {
+  if (cells.some(c => c && c.lockHP <= 0 && c.special)) return true; // any special can be detonated by tapping it twice
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
     const i = idxAt(r, c), a = cells[i];
     if (!a || a.lockHP > 0) continue;
     for (const [dr, dc] of [[0, 1], [1, 0]]) {
       const rr = r + dr, cc = c + dc; if (rr > 7 || cc > 7) continue;
       const j = idxAt(rr, cc), b = cells[j]; if (!b || b.lockHP > 0) continue;
-      cells[i] = b; cells[j] = a; const ok = quickMatch(cells); cells[i] = a; cells[j] = b; if (ok) return true;
+      cells[i] = b; cells[j] = a; const ok = quickMatch(cells) || has2x2(cells); cells[i] = a; cells[j] = b; if (ok) return true;
     }
   }
   return false;
 }
 function generateCells(info) {
-  for (let attempt = 0; attempt < 80; attempt++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
     const cells = new Array(CELL_COUNT);
     for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
       let t, guard = 0;
@@ -446,9 +496,9 @@ function generateCells(info) {
     cells[TL].lockHP = 2; cells[TL].lockTimer = 4;
     cells[NL].lockHP = 2;
     if (info.timedLocks <= 0) { cells[TL].lockTimer = 0; }
-    if (!quickMatch(cells) && hasMove(cells)) return cells;
+    if (!quickMatch(cells) && !has2x2(cells) && hasMove(cells)) return cells;
   }
-  return new Array(CELL_COUNT).fill(0).map(() => makeCell());
+  return new Array(CELL_COUNT).fill(0).map((_, i) => makeCell(i % 6));
 }
 function startGame(levelId = state.pendingLevel || 8) {
   closeOverlay();
@@ -495,7 +545,7 @@ function startGame(levelId = state.pendingLevel || 8) {
   syncHUD();
   syncSide();
   requestAnimationFrame(freezeLoop);
-  toast('先交换相邻宝石 · 试试右上角「倒带」');
+  toast('点点看四连、2×2、L/T 和五连 · 会生成不同特殊棋子');
 }
 function cellInner(c) {
   if (!c) return '';
@@ -504,9 +554,12 @@ function cellInner(c) {
       (c.lockTimer > 0 ? `<span class="lock-num">${c.lockTimer}</span>` : '') +
       (c.lockHP > 1 ? `<span class="lock-hp"><i></i><i></i></span>` : `<span class="lock-hp"><i></i></span>`);
   }
-  return `<span class="gem"><svg viewBox="0 0 100 100"><use href="#gem-${c.type}"/></svg></span>` +
-    (c.special ? `<span class="special-glow"></span>` : '') +
-    (c.cracked ? `<span class="crack"><i></i><i></i><i></i></span>` : '');
+  const crack = c.cracked ? `<span class="crack"><i></i><i></i><i></i></span>` : '';
+  if (c.special) {
+    const sym = c.special === 'rocket' ? 'sp-rocket' : c.special === 'tnt' ? 'sp-tnt' : c.special === 'light' ? 'sp-light' : 'sp-propeller';
+    return `<span class="sp-aura"></span><span class="gem special-piece sp-${c.special}${c.special === 'rocket' && c.dir === 'v' ? ' vert' : ''}"><svg viewBox="0 0 100 100"><use href="#${sym}"/></svg></span>` + crack;
+  }
+  return `<span class="gem"><svg viewBox="0 0 100 100"><use href="#gem-${c.type}"/></svg></span>` + crack;
 }
 function renderBoard(opts = {}) {
   const board = $('#board'); if (!board || !G) return;
@@ -514,6 +567,7 @@ function renderBoard(opts = {}) {
     let cls = 'cell';
     if (!c) return `<div class="${cls}" data-i="${i}"></div>`;
     if (c.lockHP > 0) cls += ' locked' + (c.lockTimer > 0 ? ' timed' : '');
+    if (c.special) cls += ' has-special sp-' + c.special;
     if (G.selected === i) cls += ' selected';
     if (G.toolMode) cls += ' tool-hover';
     if (opts.drop) cls += ' drop';
@@ -563,12 +617,14 @@ function handleTap(i) {
   if (!G || G.busy || G.ended || G.paused || rewinding) return;
   if (!G.cells[i] || G.cells[i].lockHP > 0) { shakeCell(i); gameToast('时间锁固定住了方块 · 先消除它旁边的方块'); return; }
   if (G.selected === null) { G.selected = i; paintSelection(); sfx('click'); return; }
-  if (G.selected === i) { G.selected = null; paintSelection(); return; }
+  if (G.selected === i) {
+    G.selected = null; paintSelection();
+    if (G.cells[i].special) detonateAt(i);
+    return;
+  }
   if (adjacent(G.selected, i)) { const a = G.selected; G.selected = null; attemptSwap(a, i); }
   else { G.selected = i; paintSelection(); sfx('click'); }
 }
-
-function isFrozen() { return !!(G && G.freezeUntil > performance.now()); }
 function syncHUD() {
   if (!G || state.screen !== 'game') return;
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -578,8 +634,8 @@ function syncHUD() {
   if (hint) {
     if (G.score >= G.target && locksLeft() === 0) hint.textContent = '全部目标达成 ✓';
     else if (G.score >= G.target) hint.textContent = `还差 ${locksLeft()} 把时间锁`;
-    else if (locksLeft() === 0) hint.textContent = `还差 ${fmt(G.target - G.score)} 分`;
-    else hint.textContent = `还差 ${fmt(G.target - G.score)} 分`;
+    else if (locksLeft() === 0) hint.textContent = `还差 ${fmt(Math.max(0, G.target - G.score))} 分`;
+    else hint.textContent = `还差 ${fmt(Math.max(0, G.target - G.score))} 分`;
   }
   const rw = $('#rewindBtn'); if (rw) rw.classList.toggle('off', G.history.length === 0 || G.sand <= 0 || isFrozen());
   ['shuffle', 'col', 'row'].forEach(k => { const btn = document.querySelector(`.booster[data-tool="${k}"]`); if (!btn) return; set('n-' + k, '×' + G.tools[k]); btn.classList.toggle('empty', G.tools[k] <= 0); btn.classList.toggle('armed', G.toolMode === k); });
@@ -588,6 +644,7 @@ function syncHUD() {
     if (G.freezeUntil > performance.now()) hl.textContent = '时间冻结中 · 任意交换相邻宝石，不消耗步数';
     else if (G.toolMode === 'col') hl.textContent = '清列已就绪 · 点击棋盘上的任意方块，清除那一整列';
     else if (G.toolMode === 'row') hl.textContent = '清行已就绪 · 点击棋盘上的任意方块，清除那一整行';
+    else if (G.cells.some(c => c && c.lockHP <= 0 && c.special)) hl.textContent = '特殊棋子：再点一次引爆 · 拖到相邻特殊棋子上可组合';
     else hl.textContent = '滑动或点击相邻宝石交换 · 连成三个同色即可消除';
   }
   document.querySelectorAll('.booster').forEach(btn => btn.classList.toggle('armed', btn.dataset.tool === G.toolMode));
@@ -618,6 +675,167 @@ function emitSparks(indices, chain = 1) {
   });
 }
 
+/* ---------- special-piece effects ---------- */
+function metrics() {
+  const board = $('#board'), br = board.getBoundingClientRect(), ar = app.getBoundingClientRect();
+  return { left: br.left - ar.left, top: br.top - ar.top, w: br.width, h: br.height, cw: br.width / 8, ch: br.height / 8 };
+}
+function fxBeam(i, dir) {
+  const fx = $('#fx'); if (!fx) return; const m = metrics(), r = Math.floor(i / 8), c = i % 8;
+  const d = document.createElement('div'); d.className = 'fx-beam ' + (dir === 'v' ? 'v' : 'h');
+  if (dir === 'v') d.style.cssText = `left:${m.left + c * m.cw + 2}px;top:${m.top}px;width:${m.cw - 4}px;height:${m.h}px;`;
+  else d.style.cssText = `left:${m.left}px;top:${m.top + r * m.ch + 2}px;width:${m.w}px;height:${m.ch - 4}px;`;
+  fx.appendChild(d); setTimeout(() => d.remove(), 600);
+}
+function fxBurst(i, kind) {
+  const fx = $('#fx'); if (!fx) return; const m = metrics(), r = Math.floor(i / 8), c = i % 8;
+  const span = kind === 'tnt' ? 4.4 : 3.2, size = span * m.cw;
+  const x = m.left + (c + .5) * m.cw, y = m.top + (r + .5) * m.ch;
+  const d = document.createElement('div'); d.className = 'fx-boom ' + kind;
+  d.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;`;
+  fx.appendChild(d); setTimeout(() => d.remove(), 700);
+}
+function fxLightFx(i) {
+  const fx = $('#fx'); if (!fx) return; const m = metrics(), r = Math.floor(i / 8), c = i % 8;
+  const size = m.w * 1.5, x = m.left + (c + .5) * m.cw, y = m.top + (r + .5) * m.ch;
+  const d = document.createElement('div'); d.className = 'fx-light';
+  d.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;`;
+  fx.appendChild(d); setTimeout(() => d.remove(), 760);
+}
+function fxFly(from, to) {
+  const fx = $('#fx'); if (!fx) return; if (to == null) to = from; const m = metrics();
+  const x = m.left + ((from % 8) + .5) * m.cw, y = m.top + (Math.floor(from / 8) + .5) * m.ch;
+  const tx = m.left + ((to % 8) + .5) * m.cw, ty = m.top + (Math.floor(to / 8) + .5) * m.ch;
+  const d = document.createElement('div'); d.className = 'fx-fly';
+  d.style.cssText = `left:${x - 21}px;top:${y - 21}px;`;
+  d.innerHTML = `<svg viewBox="0 0 100 100"><use href="#sp-propeller"/></svg>`;
+  fx.appendChild(d);
+  try { d.animate([{ transform: 'translate(0,0) rotate(0deg) scale(.8)', opacity: 0 }, { opacity: 1, offset: .2 }, { transform: `translate(${tx - x}px,${ty - y}px) rotate(420deg) scale(1.08)`, opacity: 1, offset: .82 }, { transform: `translate(${tx - x}px,${ty - y}px) rotate(460deg) scale(.4)`, opacity: 0 }], { duration: 420, easing: 'ease-in-out', fill: 'forwards' }); } catch (e) {}
+  setTimeout(() => d.remove(), 470);
+}
+function pickPropellerTarget(self) {
+  const fx = $('#fx');
+  const prefer = [];
+  for (let i = 0; i < CELL_COUNT; i++) {
+    const c = G.cells[i]; if (!c || c.lockHP > 0 || c.special || i === self) continue;
+    const r = Math.floor(i / 8), col = i % 8; let nearLock = false;
+    for (let dr = -1; dr <= 1 && !nearLock; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!inside(r + dr, col + dc)) continue; const n = G.cells[idxAt(r + dr, col + dc)];
+      if (n && n.lockHP > 0) { nearLock = true; break; }
+    }
+    if (nearLock) prefer.push(i);
+  }
+  const pool = prefer.length ? prefer : G.cells.map((c, i) => (c && c.lockHP <= 0 && !c.special && i !== self) ? i : -1).filter(i => i >= 0);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : self;
+}
+function expandBlast(seeds, opts = {}) {
+  const toClear = new Set(), activated = new Set(), effects = [], lockDamage = new Map(), queue = [];
+  const addLock = (j, amt) => { const c = G.cells[j]; if (!c || c.lockHP <= 0) return; lockDamage.set(j, Math.min(2, (lockDamage.get(j) || 0) + amt)); };
+  seeds.forEach(i => { if (i >= 0 && i < CELL_COUNT) queue.push(i); });
+  let guard = 0;
+  while (queue.length && guard++ < 900) {
+    const i = queue.shift(); const c = G.cells[i]; if (!c) continue;
+    if (c.lockHP > 0) { addLock(i, 2); continue; }
+    if (c.special) {
+      if (activated.has(i)) continue;
+      activated.add(i); toClear.add(i);
+      const t = c.special;
+      if (t === 'rocket') {
+        const dir = c.dir === 'v' ? 'v' : 'h';
+        effects.push({ kind: 'rocket', idx: i, dir });
+        for (let k = 0; k < 8; k++) queue.push(dir === 'h' ? idxAt(Math.floor(i / 8), k) : idxAt(k, i % 8));
+      } else if (t === 'tnt') {
+        effects.push({ kind: 'tnt', idx: i });
+        const r0 = Math.floor(i / 8), c0 = i % 8;
+        for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const r = r0 + dr, cc = c0 + dc; if (inside(r, cc)) queue.push(idxAt(r, cc)); }
+      } else if (t === 'light') {
+        const col = opts.lightColor ?? mostCommonColor();
+        effects.push({ kind: 'light', idx: i, color: col });
+        if (col != null) for (let j = 0; j < CELL_COUNT; j++) {
+          const x = G.cells[j];
+          if (!x) continue;
+          if (x.lockHP > 0) { if (x.type === col) addLock(j, 1); }
+          else if (!x.special && x.type === col) queue.push(j);
+        }
+      } else if (t === 'propeller') {
+        const target = (opts.propellerTargets && opts.propellerTargets.length) ? opts.propellerTargets.shift() : pickPropellerTarget(i);
+        effects.push({ kind: 'propeller', idx: i, target });
+        if (target != null) {
+          const r0 = Math.floor(target / 8), c0 = target % 8;
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const r = r0 + dr, cc = c0 + dc; if (inside(r, cc)) queue.push(idxAt(r, cc)); }
+        }
+      }
+      continue;
+    }
+    toClear.add(i);
+  }
+  // ordinary clears crack orthogonally adjacent locks
+  toClear.forEach(i => {
+    const r = Math.floor(i / 8), c = i % 8;
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => {
+      const rr = r + dr, cc = c + dc; if (!inside(rr, cc)) return;
+      const j = idxAt(rr, cc), lc = G.cells[j]; if (lc && lc.lockHP > 0) addLock(j, 1);
+    });
+  });
+  return { toClear, activated, effects, lockDamage };
+}
+function mostCommonColor() {
+  const cnt = new Array(6).fill(0);
+  for (let i = 0; i < CELL_COUNT; i++) { const c = G.cells[i]; if (isColor(c)) cnt[c.type]++; }
+  let best = 0; for (let k = 1; k < 6; k++) if (cnt[k] > cnt[best]) best = k;
+  return cnt[best] > 0 ? best : null;
+}
+async function runWave(info, res, chain, label = null) {
+  if (!G) return 0;
+  const { toClear, activated, effects, lockDamage } = res;
+  const removable = [...toClear].filter(i => G.cells[i] && G.cells[i].lockHP <= 0);
+  const board = $('#board');
+  if (board) removable.forEach(i => { const el = board.children[i]; if (el) el.classList.add('pop'); });
+  effects.forEach(e => {
+    if (e.kind === 'rocket') { fxBeam(e.idx, e.dir); sfx('rocket'); }
+    else if (e.kind === 'tnt') { fxBurst(e.idx, 'tnt'); sfx('tnt'); }
+    else if (e.kind === 'light') { fxLightFx(e.idx); sfx('light'); }
+    else if (e.kind === 'propeller') { fxFly(e.idx, e.target); fxBurst(e.target ?? e.idx, 'whirl'); sfx('propeller'); }
+  });
+  if (removable.length) emitSparks(removable, chain);
+  buzz(removable.length ? 12 : 24);
+  const crackedHit = removable.some(i => G.cells[i].cracked);
+  let broken = 0;
+  lockDamage.forEach((dmg, j) => {
+    const lc = G.cells[j]; if (!lc || lc.lockHP <= 0) return;
+    lc.lockHP = Math.max(0, lc.lockHP - dmg); lc.lockTimer = 0;
+    if (lc.lockHP <= 0) { broken++; floatAt(j, '破锁 +80', true); } else floatAt(j, '锁 -' + dmg);
+  });
+  const spawns = info && info.specials ? info.specials.map(s => ({ ...s })) : [];
+  let gain = removable.length * 55 * chain + activated.size * 100 + broken * 80 + (info && info.collapse.size ? 60 : 0) + spawns.length * 120 + (label && label.bonus || 0);
+  if (chain > 1) gain += 20 * chain;
+  G.score += gain; totalScoreAdd(gain); G.stats.maxChain = Math.max(G.stats.maxChain, chain);
+  if (gain) floatAt(removable[0] ?? 0, '+' + fmt(gain), gain >= 320);
+  removable.forEach(i => { if (G.cells[i]) G.cells[i] = null; });
+  for (let c = 0; c < 8; c++) {
+    let write = 7;
+    for (let r = 7; r >= 0; r--) {
+      const idx = idxAt(r, c);
+      if (G.cells[idx]) { if (write !== r) { G.cells[idxAt(write, c)] = G.cells[idx]; G.cells[idx] = null; } write--; }
+    }
+    while (write >= 0) { G.cells[idxAt(write, c)] = makeCell(); write--; }
+  }
+  spawns.forEach(sp => {
+    const c = G.cells[sp.idx]; if (c && c.lockHP <= 0) { c.special = sp.special; c.dir = sp.dir || null; if (sp.type != null) c.type = sp.type; c.lockTimer = 0; c.cracked = false; }
+  });
+  if (spawns.length) { G.sand = Math.min(9, G.sand + spawns.length); floatAt(spawns[0].idx, '时砂 +' + spawns.length, true); }
+  if (label) { banner(label.title, label.sub || '', label.cls || 'combo', 1300); }
+  else if (spawns.length) { const sp = spawns[0]; banner(SPECIAL_NAME[sp.special] + '就绪', (spawns.length > 1 ? spawns.length + ' 枚特殊棋子 · ' : '') + '再点一次引爆，或拖到相邻特殊棋子上组合', sp.special === 'light' ? 'gold' : 'combo', 1300); }
+  else if (broken) { banner('时间锁破碎', `破除 ${broken} 把 · +${broken * 80} 分`, 'gold', 900); sfx('lock'); }
+  else if (chain >= 2) { banner('连锁消除', `好运连连 ×${chain}`, '', 700); }
+  if (crackedHit) triggerFreeze();
+  renderBoard({ drop: true }); syncHUD();
+  await wait(280);
+  return gain;
+}
+function totalScoreAdd(_gain) { /* G.score already updated; hook kept for readability */ }
+
+/* ================= timers & freeze ================= */
 function triggerFreeze() {
   if (!G || G.ended) return;
   const now = performance.now();
@@ -657,7 +875,6 @@ function freezeLoop(now) {
   if (state.screen === 'game' && G.freezeUntil > 0 && !G.ended) updateFreezeHud(now || performance.now());
   requestAnimationFrame(freezeLoop);
 }
-
 function tickTimedLocks() {
   let changed = false;
   for (let i = 0; i < CELL_COUNT; i++) {
@@ -680,66 +897,67 @@ async function autoShuffleAfterDeadlock() {
   G.busy = true; banner('没有可行交换', '嘀嗒帮你重排了宝石', '', 1200); await wait(520); shuffleCells(); renderBoard({ drop: true }); G.busy = false; syncHUD();
 }
 
-async function resolveLoop(spawnHint = null) {
-  let chain = 0, total = 0, anyCollapse = false, anyFreeze = false;
-  while (true) {
-    const info = analyze(G.cells, spawnHint);
-    if (!info) break;
-    const removable = [...info.clearSet].filter(i => G.cells[i] && G.cells[i].lockHP <= 0);
-    if (!removable.length) break;
-    chain++; spawnHint = null;
-    const board = $('#board');
-    const types = removable.map(i => G.cells[i].type);
-    if (board) removable.forEach(i => { const el = board.children[i]; if (el) el.classList.add('pop'); });
-    emitSparks(removable, chain); sfx('match', chain); buzz(10);
-    await wait(200);
-    // inspect before clearing
-    let crackedHit = false, sandGain = 0;
-    removable.forEach(i => { const c = G.cells[i]; if (!c) return; if (c.cracked) crackedHit = true; if (c.special) sandGain++; });
-    // lock damage from orthogonally adjacent clears
-    const hitLocks = new Set();
-    removable.forEach(i => {
-      const r = Math.floor(i / 8), c = i % 8;
-      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => {
-        const rr = r + dr, cc = c + dc; if (!inside(rr, cc)) return;
-        const j = idxAt(rr, cc), lc = G.cells[j]; if (lc && lc.lockHP > 0) hitLocks.add(j);
-      });
-    });
-    let broken = 0;
-    hitLocks.forEach(j => {
-      const lc = G.cells[j]; if (!lc || lc.lockHP <= 0) return;
-      lc.lockHP--; lc.lockTimer = 0;
-      if (lc.lockHP <= 0) { broken++; floatAt(j, '破锁 +80', true); } else floatAt(j, '锁 -1');
-    });
-    let gain = removable.length * 55 * chain + broken * 80 + (info.collapse.size ? 60 : 0);
-    if (chain > 1) gain += 20 * chain;
-    G.score += gain; total += gain; G.stats.maxChain = Math.max(G.stats.maxChain, chain);
-    floatAt(removable[Math.floor(removable.length / 2)], '+' + fmt(gain), gain >= 320);
-    const spawnIdx = info.spawn;
-    const spawnType = spawnIdx != null && G.cells[spawnIdx] ? G.cells[spawnIdx].type : types[0];
-    removable.forEach(i => { G.cells[i] = null; });
-    // gravity + refill
-    for (let c = 0; c < 8; c++) {
-      let write = 7;
-      for (let r = 7; r >= 0; r--) {
-        const idx = idxAt(r, c);
-        if (G.cells[idx]) { if (write !== r) { G.cells[idxAt(write, c)] = G.cells[idx]; G.cells[idx] = null; } write--; }
-      }
-      while (write >= 0) { G.cells[idxAt(write, c)] = makeCell(); write--; }
-    }
-    if (spawnIdx != null && G.cells[spawnIdx] && G.cells[spawnIdx].lockHP <= 0) { G.cells[spawnIdx].special = true; G.cells[spawnIdx].type = spawnType; }
-    if (sandGain) { G.sand = Math.min(9, G.sand + sandGain); floatAt(spawnIdx ?? removable[0], '时砂 +' + sandGain, true); }
-    if (broken) { banner('时间锁破碎', `破除 ${broken} 把 · +${broken * 80} 分`, 'gold', 900); sfx('lock'); }
-    else if (info.collapse.size) { banner('时间塌缩', 'L / T 交叉消除 · 3×3 全体清除', 'pink', 950); }
-    else if (chain >= 2) { banner('连锁消除', `好运连连 ×${chain}`, '', 700); }
-    if (crackedHit) { anyFreeze = true; triggerFreeze(); }
-    renderBoard({ drop: true });
-    syncHUD();
-    await wait(300);
+/* ================= cascade resolution ================= */
+async function resolveLoop(spawnHint = null, initialInfo = null) {
+  let chain = 0, total = 0, anyFreeze = false;
+  let info = initialInfo || analyze(G.cells, spawnHint);
+  while (info) {
+    chain++;
+    const res = expandBlast(info.clearSet, {});
+    const gain = await runWave(info, res, chain, null);
+    total += gain;
+    if (G.freezeUntil > 0) anyFreeze = true;
+    info = analyze(G.cells, null);
   }
-  return { chain, total, anyFreeze, anyCollapse };
+  return { chain, total, anyFreeze };
 }
 
+/* ================= swapping, detonating, combos ================= */
+async function fireCombo(a, b) {
+  const ca = G.cells[a], cb = G.cells[b]; const sa = ca.special, sb = cb.special;
+  const has = t => sa === t || sb === t;
+  let seeds = [a, b], opts = {}, title = '组合技', sub = '', bonus = 120;
+  if (sa === 'light' && sb === 'light') {
+    seeds = []; for (let i = 0; i < CELL_COUNT; i++) if (G.cells[i] && G.cells[i].lockHP <= 0) seeds.push(i);
+    title = '时空奇点'; sub = '双光球 · 全盘清除，时间锁受创'; bonus = 360;
+  } else if (has('light')) {
+    const other = sa === 'light' ? sb : sa; const col = mostCommonColor() ?? 0;
+    let n = 0;
+    for (let i = 0; i < CELL_COUNT; i++) {
+      const c = G.cells[i]; if (!c || c.lockHP > 0 || c.special || c.type !== col) continue;
+      c.special = other; c.dir = other === 'rocket' ? (n % 2 ? 'v' : 'h') : null;
+      seeds.push(i); n++;
+    }
+    title = '光球共鸣 · ' + SPECIAL_NAME[other]; sub = `${n} 枚${COLOR_NAME[col]}宝石变成${SPECIAL_NAME[other]}并连锁引爆`; bonus = 260;
+  } else if (sa === 'rocket' && sb === 'rocket') {
+    title = '十字爆破'; sub = '火箭 + 火箭 · 整行 + 整列同时清扫'; bonus = 140;
+  } else if (sa === 'tnt' && sb === 'tnt') {
+    title = '双重震爆'; sub = 'TNT + TNT · 两轮 5×5 大范围爆破'; bonus = 200;
+  } else if (sa === 'propeller' && sb === 'propeller') {
+    title = '双旋风暴'; sub = '螺旋桨 + 螺旋桨 · 两枚旋翼各横扫 3×3'; bonus = 200;
+    opts.propellerTargets = [pickPropellerTarget(a), pickPropellerTarget(b)];
+  } else if (has('rocket') && has('tnt')) {
+    title = '轨道轰炸'; sub = '火箭 + TNT · 轨道火力与范围爆破叠加'; bonus = 200;
+  } else if (has('propeller') && (has('rocket') || has('tnt'))) {
+    const other = sa === 'propeller' ? sb : sa; const propIdx = sa === 'propeller' ? a : b;
+    const target = pickPropellerTarget(propIdx);
+    opts.propellerTargets = [target];
+    if (other === 'rocket') {
+      for (let k = 0; k < 8; k++) { seeds.push(idxAt(Math.floor(target / 8), k), idxAt(k, target % 8)); }
+      title = '搭载火箭 · 十字风暴'; sub = '螺旋桨携带火箭飞向目标 · 在目标处绽放十字光束'; bonus = 220;
+    } else {
+      const r0 = Math.floor(target / 8), c0 = target % 8;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const r = r0 + dr, cc = c0 + dc; if (inside(r, cc)) seeds.push(idxAt(r, cc)); }
+      title = '搭载 TNT · 轰炸风暴'; sub = '螺旋桨携带 TNT 飞向目标 · 在目标处引爆 5×5'; bonus = 220;
+    }
+  } else if (sa === 'rocket' && sb === 'tnt' || sa === 'tnt' && sb === 'rocket') {
+    title = '轨道轰炸'; sub = '火箭 + TNT · 轨道火力与范围爆破叠加'; bonus = 200;
+  }
+  const res = expandBlast(seeds, opts);
+  await runWave(null, res, 1, { title, sub, cls: 'combo', bonus });
+  G.sand = Math.min(9, G.sand + 1);
+  await resolveLoop(null);
+}
 async function attemptSwap(a, b) {
   if (!G || G.busy || G.ended || G.paused || rewinding) return;
   if (!adjacent(a, b) || !G.cells[a] || !G.cells[b]) return;
@@ -750,12 +968,15 @@ async function attemptSwap(a, b) {
   [G.cells[a], G.cells[b]] = [G.cells[b], G.cells[a]];
   renderBoard();
   sfx('swap'); buzz(6);
+  const ca = G.cells[a], cb = G.cells[b], sa = ca.special, sb = cb.special;
+  const both = !!sa && !!sb;
+  const lightOrd = (sa === 'light' && !sb && cb.type != null) || (sb === 'light' && !sa && ca.type != null);
   const info = analyze(G.cells, b);
-  if (!info && !frozen) {
+  if (!both && !lightOrd && !info) {
     await wait(130);
     [G.cells[a], G.cells[b]] = [G.cells[b], G.cells[a]];
     renderBoard(); shakeCell(a); shakeCell(b); sfx('bad');
-    gameToast('这样换不出三个同色 · 再想想');
+    gameToast('这样换不出匹配 · 试试把特殊棋子拖到相邻特殊棋子上');
     G.busy = false; syncHUD(); return;
   }
   if (!frozen) {
@@ -764,10 +985,39 @@ async function attemptSwap(a, b) {
     tickTimedLocks();
     syncHUD();
   }
-  await wait(120);
-  if (info) await resolveLoop(b);
+  await wait(100);
+  if (both) {
+    await fireCombo(a, b);
+  } else if (lightOrd) {
+    const lightIdx = sa === 'light' ? a : b; const ordIdx = sa === 'light' ? b : a;
+    const color = G.cells[ordIdx].type;
+    const seeds = [lightIdx];
+    for (let j = 0; j < CELL_COUNT; j++) { const x = G.cells[j]; if (x && x.lockHP <= 0 && !x.special && x.type === color) seeds.push(j); }
+    const res = expandBlast(seeds, { lightColor: color });
+    await runWave(null, res, 1, { title: '光能汲取', sub: `清除盘面全部 ${COLOR_NAME[color]} 宝石`, cls: 'combo', bonus: 80 });
+    await resolveLoop(null);
+  } else if (info) {
+    await resolveLoop(b, info);
+  }
   G.busy = false;
   syncHUD();
+  if (!frozen) checkTurnEnd();
+  else if (G.freezeUntil <= performance.now()) updateFreezeHud(performance.now());
+}
+async function detonateAt(i) {
+  if (!G || G.busy || G.ended || G.paused || rewinding) return;
+  const c = G.cells[i]; if (!c || !c.special || c.lockHP > 0) return;
+  G.busy = true; G.selected = null; G.toolMode = null;
+  const frozen = isFrozen();
+  if (!frozen) {
+    G.history.push(snapshot()); if (G.history.length > 24) G.history.shift();
+    G.movesLeft = Math.max(0, G.movesLeft - 1); tickTimedLocks(); syncHUD();
+  }
+  const name = SPECIAL_NAME[c.special];
+  const res = expandBlast([i], {});
+  await runWave(null, res, 1, { title: '引爆 · ' + name, sub: c.special === 'light' ? '清空盘面数量最多的颜色' : (frozen ? '冻结中引爆 · 不消耗步数' : '消耗 1 步，触发特殊效果'), cls: 'combo', bonus: 0 });
+  await resolveLoop(null);
+  G.busy = false; syncHUD();
   if (!frozen) checkTurnEnd();
   else if (G.freezeUntil <= performance.now()) updateFreezeHud(performance.now());
 }
@@ -783,7 +1033,7 @@ function pickBooster(kind) {
   syncHUD(); sfx('click');
   if (G.toolMode === 'col') gameToast('清列已就绪 · 点击棋盘上任意方块，清除那一整列');
   else if (G.toolMode === 'row') gameToast('清行已就绪 · 点击棋盘上任意方块，清除那一整行');
-  if (G.toolMode) { const b = $('#banner'); if (b) banner(kind === 'col' ? '清列 · 选择一列' : '清行 · 选择一行', '点击棋盘 · 消耗 1 步', '', 1100); }
+  if (G.toolMode) { banner(kind === 'col' ? '清列 · 选择一列' : '清行 · 选择一行', '点击棋盘 · 消耗 1 步', '', 1100); }
 }
 function shuffleCells() {
   for (let attempt = 0; attempt < 120; attempt++) {
@@ -792,10 +1042,9 @@ function shuffleCells() {
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     const backup = G.cells.map(c => c ? { ...c } : c);
     idxs.forEach((idx, k) => { G.cells[idx] = pool[k]; });
-    if (!quickMatch(G.cells) && hasMove(G.cells)) return true;
+    if (!quickMatch(G.cells) && !has2x2(G.cells) && hasMove(G.cells)) return true;
     G.cells = backup;
   }
-  // fallback: regular shuffle ignoring existing matches (resolves)
   const idxs = []; for (let i = 0; i < CELL_COUNT; i++) if (G.cells[i] && G.cells[i].lockHP <= 0) idxs.push(i);
   const pool = idxs.map(i => G.cells[i]);
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
@@ -808,7 +1057,7 @@ async function doShuffleTool() {
   const board = $('#board'); if (board) board.animate([{ transform: 'rotate(0) scale(1)', opacity: 1 }, { transform: 'rotate(6deg) scale(.94)', opacity: .55 }, { transform: 'rotate(-4deg) scale(.97)', opacity: .7 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'ease-in-out' });
   sfx('rewindEnd'); await wait(210); shuffleCells(); renderBoard({ drop: true }); syncHUD();
   await wait(260); G.busy = false;
-  banner('洗牌', '重排全部棋子 · 不消耗步数', '', 900);
+  banner('洗牌', '重排全部棋子 · 保留特殊棋子与时间锁', '', 900);
   checkTurnEnd();
 }
 async function executeLineTool(clickedIdx) {
@@ -818,45 +1067,16 @@ async function executeLineTool(clickedIdx) {
   G.busy = true; G.selected = null; G.toolMode = null;
   const before = snapshot();
   const r0 = Math.floor(clickedIdx / 8), c0 = clickedIdx % 8;
-  const targets = [];
-  for (let k = 0; k < 8; k++) targets.push(kind === 'col' ? idxAt(k, c0) : idxAt(r0, k));
+  const seeds = [];
+  for (let k = 0; k < 8; k++) seeds.push(kind === 'col' ? idxAt(k, c0) : idxAt(r0, k));
   G.tools[kind]--; G.history.push(before); if (G.history.length > 24) G.history.shift();
   G.movesLeft = Math.max(0, G.movesLeft - 1);
-  const board = $('#board');
-  let broken = 0, crackedHit = false, sandGain = 0, cleared = 0;
-  const removable = [];
-  targets.forEach(i => {
-    const c = G.cells[i]; if (!c) return;
-    if (c.lockHP > 0) {
-      c.lockHP -= 2; c.lockTimer = 0;
-      if (c.lockHP <= 0) { c.lockHP = 0; broken++; floatAt(i, '破锁 +80', true); } else floatAt(i, '锁 -' + 2);
-    } else { removable.push(i); if (c.cracked) crackedHit = true; if (c.special) sandGain++; if (board && board.children[i]) board.children[i].classList.add('pop'); }
-  });
-  sfx(kind === 'col' ? 'freeze' : 'swap'); buzz(20);
-  if (kind === 'col') { const line = document.createElement('div'); line.style.cssText = `position:absolute;left:${board.getBoundingClientRect().left - app.getBoundingClientRect().left + c0 / 8 * board.getBoundingClientRect().width}px;top:${board.getBoundingClientRect().top - app.getBoundingClientRect().top}px;width:${board.getBoundingClientRect().width / 8}px;height:${board.getBoundingClientRect().height}px;background:linear-gradient(180deg,rgba(140,235,255,.1),rgba(140,235,255,.75));box-shadow:0 0 26px rgba(100,220,255,.9);border-radius:12px;z-index:24;pointer-events:none`; $('#fx').appendChild(line); setTimeout(() => line.remove(), 430); }
-  else { const line = document.createElement('div'); line.style.cssText = `position:absolute;left:${board.getBoundingClientRect().left - app.getBoundingClientRect().left}px;top:${board.getBoundingClientRect().top - app.getBoundingClientRect().top + r0 / 8 * board.getBoundingClientRect().height}px;width:${board.getBoundingClientRect().width}px;height:${board.getBoundingClientRect().height / 8}px;background:linear-gradient(90deg,rgba(255,220,130,.2),rgba(255,190,90,.8));box-shadow:0 0 26px rgba(255,190,90,.9);border-radius:12px;z-index:24;pointer-events:none`; $('#fx').appendChild(line); setTimeout(() => line.remove(), 430); }
-  await wait(230);
-  emitSparks(removable, 1);
-  removable.forEach(i => { G.cells[i] = null; });
-  cleared = removable.length;
-  let gain = cleared * 55 + broken * 80 + (crackedHit ? 0 : 0);
-  G.score += gain; if (gain) floatAt(clickedIdx, '+' + fmt(gain), gain >= 320);
-  if (sandGain) { G.sand = Math.min(9, G.sand + sandGain); }
-  for (let c = 0; c < 8; c++) {
-    let write = 7;
-    for (let r = 7; r >= 0; r--) {
-      const idx = idxAt(r, c);
-      if (G.cells[idx]) { if (write !== r) { G.cells[idxAt(write, c)] = G.cells[idx]; G.cells[idx] = null; } write--; }
-    }
-    while (write >= 0) { G.cells[idxAt(write, c)] = makeCell(); write--; }
-  }
-  if (broken) { banner('清' + (kind === 'col' ? '列' : '行') + ' · 破锁', `破除 ${broken} 把时间锁 · +${broken * 80} 分`, 'gold', 900); sfx('lock'); }
-  if (crackedHit) triggerFreeze();
-  renderBoard({ drop: true }); syncHUD();
-  await wait(300);
-  G.busy = false;
-  if (!isFrozen()) { await wait(40); if (!G.ended) { const res = await resolveLoop(); } if (!G.ended && !isFrozen()) checkTurnEnd(); else syncHUD(); }
-  else syncHUD();
+  fxBeam(clickedIdx, kind === 'col' ? 'v' : 'h'); sfx(kind === 'col' ? 'freeze' : 'swap'); buzz(20);
+  const res = expandBlast(seeds, {});
+  await runWave(null, res, 1, null);
+  await resolveLoop(null);
+  G.busy = false; syncHUD();
+  if (!isFrozen()) checkTurnEnd(); else if (G.freezeUntil <= performance.now()) updateFreezeHud(performance.now());
 }
 
 /* ---------- rewind ---------- */
@@ -975,8 +1195,9 @@ function helpSheetHTML() {
     ['时间裂缝', '每连续倒带一次，棋盘上叠加裂缝：第一次 1 个、第二次 2 个、第三次 3 个（最多 3 个）。裂缝不会自己消失。'],
     ['冻结时间 3 秒', '消除带裂缝的宝石，时间立刻冻结 3 秒。倒计时内任意交换相邻宝石、不消耗步数；归零后所有结算继续。'],
     ['时间锁 · 路障', '锁住的方块不能交换、也不参与消除。消除它上下左右的方块可以震裂它，耐久归零即破碎。带红圈倒计时的锁，每完成一次有效交换倒计时 -1，归零会变成带裂缝的普通宝石。'],
-    ['交叉 · 时间塌缩', '同一次消除里横竖交叉（L / T 形）会触发时间塌缩：以交叉点为中心清除周围 3×3 的方块，是拆锁和冲分的关键。'],
-    ['四连 · 时间晶体', '四连或更长会生成闪光的时间晶体。消除它可以补充 1 枚时砂，让倒带循环继续。'],
+    ['特殊棋子 · 怎么生成', '四连同色（横 / 竖）→ 火箭，清除整行或整列（竖向指向）；同色 2×2 → 螺旋桨；L / T 交叉（同时 3×3 塌缩）→ TNT；五连直线 → 光球。每生成 1 枚特殊棋子，补充 1 枚时砂（上限 9）。'],
+    ['引爆与互换', '生成的特殊棋子保留在棋盘上：<b>再点一次</b>即可消耗 1 步引爆；也可以把它拖到相邻的特殊棋子上触发组合。光球拖到任意普通宝石上，会清除该颜色并消耗光球。'],
+    ['组合 · 火箭 / TNT / 螺旋桨', '火箭+火箭：整行+整列十字；火箭+TNT：轨道轰炸；TNT+TNT：双重 5×5；螺旋桨+螺旋桨：两轮 3×3；螺旋桨+火箭/TNT：携带到随机目标处引爆；光球+任意特殊：把盘面最多的颜色全部变成该特殊并连锁引爆；光球+光球：全盘清除并重创所有时间锁。'],
     ['道具 · 洗牌 / 清列 / 清行', '每关各 1 次。洗牌免费重排棋盘，不消耗步数；清列 / 清行消耗 1 步，直接清除整列 / 整行，也会震裂线上的锁。'],
   ];
   return items.map((it, i) => `<div class="info-sec"><span class="info-num">${String(i + 1).padStart(2, '0')}</span><div><b>${it[0]}</b><p>${it[1]}</p></div></div>`).join('');
@@ -994,9 +1215,10 @@ function openTutorial() {
   openOverlay(`<div class="sheet">
     <button class="sheet-x" data-overlay-close aria-label="关闭">×</button>
     <div class="coach" style="margin-top:4px">${mascot()}<div><b>我是时钟精灵「嘀嗒」</b><p>30 秒带你熟悉时砂王庭的三件事：交换、倒带、冻结。</p></div></div>
-    <div class="info-sec"><span class="info-num">01</span><div><b>滑动两颗相邻宝石</b><p>让三颗以上同色宝石连成横线或竖线；L / T 形交叉还会触发 3×3 时间塌缩。</p></div></div>
+    <div class="info-sec"><span class="info-num">01</span><div><b>滑动两颗相邻宝石</b><p>三同色消除。四连生成火箭，2×2 生成螺旋桨，L / T 生成 TNT，五连生成光球——每种特殊棋子都有酷炫的连锁效果。</p></div></div>
     <div class="info-sec"><span class="info-num">02</span><div><b>倒带是资源，不是免费撤销</b><p>点右上角「倒带」消耗 1 枚时砂，回到上一步并可以换个走法。连续倒带会留下时间裂缝。</p></div></div>
     <div class="info-sec"><span class="info-num">03</span><div><b>消除裂缝宝石 → 冻结 3 秒</b><p>冻结期间任意交换相邻宝石，不消耗步数。用这个空档拆掉时间锁，分数达标就能收束时间线。</p></div></div>
+    <div class="info-sec"><span class="info-num">04</span><div><b>引爆与组合技</b><p>再点一次特殊棋子即可引爆；把两枚相邻特殊棋子互换会触发连携：火箭×火箭是十字爆破，TNT×TNT 是双重震爆，光球×任意特殊会把整盘同色宝石变成特殊棋子一起炸开。</p></div></div>
     <div class="sheet-actions"><button class="btn-gold" data-act="tutorial-go"><span class="tri"></span>去地图试试</button></div>
   </div>`);
 }
@@ -1157,6 +1379,7 @@ fitStage();
 window.__rw = {
   state, get game() { return G; },
   go, startGame, openPreGame, doRewind, attemptSwap, pickBooster, executeLineTool, analyze, hasMove, getAura, resetProgress,
+  renderBoard, resolveLoop, expandBlast, syncHUD, handleTap,
   forceWin() { if (!G) return; G.score = G.target; G.cells.forEach(c => { if (c && c.lockHP > 0) { c.lockHP = 0; c.lockTimer = 0; } }); renderBoard(); syncHUD(); },
 };
 })();
