@@ -1,0 +1,98 @@
+name: iOS Build & Simulator QA
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i iphone | head -20
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build simulator app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project RewindMatch3.xcodeproj -scheme RewindMatch3 \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build \
+            2>&1 | tee ../sim-build.log | tail -120
+
+      - name: Boot simulator and capture screenshots
+        working-directory: ios
+        run: |
+          set -uo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; xs=[x for ds in d.values() for x in ds if x['isAvailable'] and 'iPhone' in x['name']]; xs.sort(key=lambda x: x['name']); print(xs[-1]['udid'] if xs else '')")
+          echo "SIM_UDID=$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          APP=$(find build-sim/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p ../artifacts/simulator
+          for screen in login home map pregame game tutorial; do
+            xcrun simctl terminate "$UDID" io.github.hanqi3.rewindmatch3 || true
+            xcrun simctl launch "$UDID" io.github.hanqi3.rewindmatch3 -demo "$screen" || true
+            sleep 4
+            xcrun simctl io "$UDID" screenshot "../artifacts/simulator/${screen}.png" || true
+          done
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "RewindMatch3"' > ../artifacts/simulator/app-log.txt || true
+
+      - name: Build unsigned device IPA
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project RewindMatch3.xcodeproj -scheme RewindMatch3 \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build \
+            2>&1 | tee ../device-build.log | tail -60
+          APP=$(find build-device/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          rm -rf artifacts Payload
+          mkdir -p artifacts Payload
+          cp -R "$APP" Payload/RewindMatch3.app
+          zip -qry artifacts/RewindMatch3-unsigned.ipa Payload
+          cp ../sim-build.log artifacts/simulator-build.log || true
+          cp ../device-build.log artifacts/device-build.log || true
+          ls -lh artifacts/RewindMatch3-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RewindMatch3-unsigned-IPA
+          path: ios/artifacts/RewindMatch3-unsigned.ipa
+          if-no-files-found: ignore
+
+      - name: Upload simulator screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshots
+          path: |
+            artifacts/simulator
+            ios/artifacts/*.log
+          if-no-files-found: ignore
