@@ -84,7 +84,10 @@ final class GemPainter {
 
     private func scaled(_ path: UIBezierPath, around c: CGPoint, by s: CGFloat) -> UIBezierPath {
         var t = CGAffineTransform(translationX: c.x, y: c.y).scaledBy(x: s, y: s).translatedBy(x: -c.x, y: -c.y)
-        return path.copy(using: &t) ?? path
+        if let copied = path.cgPath.copy(using: &t) {
+            return UIBezierPath(cgPath: copied)
+        }
+        return path
     }
 
     private func render(type: Int, size: CGFloat) -> UIImage {
@@ -159,7 +162,8 @@ final class GemPainter {
             let bounceRect = CGRect(x: center.x - rect.width * 0.32, y: rect.maxY - rect.height * 0.24, width: rect.width * 0.64, height: rect.height * 0.16)
             let bounce = CGGradient(colorsSpace: cs, colors: [pal.bounce.withAlphaComponent(0.0).cgColor, pal.bounce.withAlphaComponent(0.55).cgColor, pal.bounce.withAlphaComponent(0.0).cgColor] as CFArray, locations: [0, 0.5, 1])!
             cg.saveGState()
-            cg.clip(to: UIBezierPath(ovalIn: bounceRect).cgPath)
+            cg.addPath(UIBezierPath(ovalIn: bounceRect).cgPath)
+            cg.clip()
             cg.drawLinearGradient(bounce, start: CGPoint(x: bounceRect.minX, y: bounceRect.midY), end: CGPoint(x: bounceRect.maxX, y: bounceRect.midY), options: [])
             cg.restoreGState()
 

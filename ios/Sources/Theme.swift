@@ -175,9 +175,9 @@ struct GoldButton: View {
 struct RoundIconButton: View {
     let icon: String
     var size: CGFloat = 44
-    var tint: Color = .white
     var bg: [Color] = [Color(hex: 0x7D8DFF), Color(hex: 0x4255D8)]
     var depth: Color = Color(hex: 0x27318B)
+    var tint: Color = .white
     let action: () -> Void
 
     var body: some View {
