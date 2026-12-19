@@ -233,7 +233,7 @@ struct PalaceScene: View {
             let archXs: [CGFloat] = [126, 150, 190, 214]
             for ax in archXs {
                 let win = R(ax, 154, 16, 34)
-                ctx.fill(Path(roundedRect: win, cornerRadius: 8 * k), with: .linearGradient(Gradient(colors: [Color(hex: 0xFFE889), Color(hex: 0xFFB52E)]), startPoint: .top, endPoint: .bottom))
+                ctx.fill(Path(roundedRect: win, cornerRadius: 8 * k), with: .linearGradient(Gradient(colors: [Color(hex: 0xFFE889), Color(hex: 0xFFB52E)]), startPoint: CGPoint(x: win.midX, y: win.minY), endPoint: CGPoint(x: win.midX, y: win.maxY)))
                 ctx.stroke(Path(roundedRect: win, cornerRadius: 8 * k), with: col(0xFFFFFF, 0.7), lineWidth: 1.4 * k)
             }
             // central keep
@@ -283,7 +283,7 @@ struct PalaceScene: View {
             ctx.fill(topFlag, with: linear(0xFFB3DE, 0xFF53A6, 0xE2348D))
             // door
             let door = R(168, 168, 24, 40)
-            ctx.fill(Path(roundedRect: door, cornerRadius: 12 * k), with: .linearGradient(Gradient(colors: [Color(hex: 0x4C45C4), Color(hex: 0x262269)]), startPoint: .top, endPoint: .bottom))
+            ctx.fill(Path(roundedRect: door, cornerRadius: 12 * k), with: .linearGradient(Gradient(colors: [Color(hex: 0x4C45C4), Color(hex: 0x262269)]), startPoint: CGPoint(x: door.midX, y: door.minY), endPoint: CGPoint(x: door.midX, y: door.maxY)))
             ctx.stroke(Path(roundedRect: door, cornerRadius: 12 * k), with: col(0xFFE083), lineWidth: 2.4 * k)
             ctx.fill(Path(ellipseIn: R(178, 190, 4, 4)), with: col(0xFFE083))
             // stair
