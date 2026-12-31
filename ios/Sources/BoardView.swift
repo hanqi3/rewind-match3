@@ -307,7 +307,7 @@ enum SpecialArt {
             let spark = sparklePath(center: CGPoint(x: cx + s * 0.20, y: cy - s * 0.305), outer: s * 0.08, inner: s * 0.026)
             ctx.fill(spark, with: .color(Color(red: 1.0, green: 0.95, blue: 0.60)))
             // label
-            let label = Text("TNT").font(.system(size: s * 0.155, weight: .black)).foregroundStyle(Color.white)
+            let label = Text("TNT").font(.system(size: s * 0.155, weight: .black)).foregroundColor(Color.white)
             ctx.draw(label, at: CGPoint(x: cx, y: cy + s * 0.005), anchor: .center)
 
         case .propeller:
