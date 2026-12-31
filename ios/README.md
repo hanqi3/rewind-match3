@@ -75,7 +75,7 @@ open RewindMatch3.xcodeproj   # 选择模拟器运行
 ### 最近一次验证事实
 
 - 模拟器 Debug 构建、无签名设备构建、截图步骤均在 GitHub Actions 通过（run `52948938268`，commit `b6ae400` 之前是编译错误修复，后续均成功构建）。
-- 最新一次 UI 小屏修复（commit `00e0aa3`：首页 hero 不再压顶栏、开局页开始按钮不再被拉伸）已通过 swift tree-sitter 语法检查并重新推 CI 验证。
+- 最新一次 UI 小屏修复（commit `00e0aa3`：首页 hero 不再压顶栏、开局页开始按钮不再被拉伸）已通过 CI（run `52953977144`，attempt 2）：模拟器构建、6 个界面截图、无签名设备 IPA 构建与 artifacts 上传全部成功；已人工目检最新 `home.png` 与 `pregame.png`，顶栏不再被遮挡、开始挑战按钮恢复 56pt、内容可滚动。
 - WebGL 预览的自动验收另见 [`../ios-preview/README.md`](../ios-preview/README.md)：40+ 步真实浏览器断言、45 关数据校验、2700 局模拟平衡报告。
 
 ## 已知限制
