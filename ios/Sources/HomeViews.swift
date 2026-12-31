@@ -274,107 +274,121 @@ struct HomeView: View {
     }
 
     private var heroScene: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(
-                    LinearGradient(colors: [Color(hex: 0x6FE1FF).opacity(0.55), Color(hex: 0xD7F6FF).opacity(0.32), Color(hex: 0xFFE6F5).opacity(0.35)], startPoint: .top, endPoint: .bottom)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .stroke(LinearGradient(colors: [Color(hex: 0xFFF3B0), Color(hex: 0xFFC43C), Color(hex: 0xE98B11)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .stroke(.white.opacity(0.45), lineWidth: 1.2)
-                        .padding(5)
-                )
-                .overlay(alignment: .topLeading) {
-                    // soft sun glint in the corner
-                    Circle()
-                        .fill(RadialGradient(colors: [Color.white.opacity(0.65), .clear], center: .center, startRadius: 2, endRadius: 90))
-                        .frame(width: 180, height: 180)
-                        .offset(x: -40, y: -70)
-                        .allowsHitTesting(false)
-                }
-                .shadow(color: Color(hex: 0x0B256D).opacity(0.26), radius: 14, y: 8)
-            // radial sun burst behind palace
-            Circle()
-                .fill(RadialGradient(colors: [Color.white.opacity(float ? 0.66 : 0.48), .clear], center: .center, startRadius: 4, endRadius: 135))
-                .frame(width: 270, height: 270)
-                .offset(y: -12)
-                .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: float)
-            PalaceScene()
-                .frame(width: 335)
-                .offset(y: 4)
-                .shadow(color: Color(hex: 0x1A3D96).opacity(0.22), radius: 12, y: 8)
-            // foreground gems
-            Image(uiImage: GemPainter.shared.image(type: 2))
-                .resizable().interpolation(.high)
-                .frame(width: 40, height: 40)
-                .rotationEffect(.degrees(-14))
-                .offset(x: -146, y: float ? 62 : 74)
-                .shadow(color: .black.opacity(0.2), radius: 4, y: 3)
-            Image(uiImage: GemPainter.shared.image(type: 0))
-                .resizable().interpolation(.high)
-                .frame(width: 34, height: 34)
-                .rotationEffect(.degrees(12))
-                .offset(x: 152, y: float ? 70 : 58)
-                .shadow(color: .black.opacity(0.2), radius: 4, y: 3)
-            // moving light sweep across the hero card
-            LinearGradient(colors: [.clear, .white.opacity(0.32), .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 110, height: 300)
-                .rotationEffect(.degrees(18))
-                .offset(x: shine ? 240 : -240)
-                .blendMode(.plusLighter)
-                .allowsHitTesting(false)
-                .mask(RoundedRectangle(cornerRadius: 30, style: .continuous))
-            VStack {
-                HStack(alignment: .top) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "bookmark.fill")
-                            .font(.system(size: 9, weight: .black))
-                            .foregroundStyle(Color(hex: 0xFFE36E))
-                        Text(LevelGuide.chapterTitle(for: level))
-                            .font(.game(11, .heavy))
-                            .foregroundStyle(.white)
+        // 所有装饰层都挂在卡片（RoundedRectangle）的 overlay 上，
+        // 不参与父级尺寸计算：否则 300pt 高的扫光、270pt 的光晕会把 252pt 的 ZStack
+        // 撑高到 300pt 并在槽位里上下溢出，覆盖首页顶栏。
+        RoundedRectangle(cornerRadius: 30, style: .continuous)
+            .fill(
+                LinearGradient(colors: [Color(hex: 0x6FE1FF).opacity(0.55), Color(hex: 0xD7F6FF).opacity(0.32), Color(hex: 0xFFE6F5).opacity(0.35)], startPoint: .top, endPoint: .bottom)
+            )
+            .overlay(alignment: .topLeading) {
+                // soft sun glint in the corner
+                Circle()
+                    .fill(RadialGradient(colors: [Color.white.opacity(0.65), .clear], center: .center, startRadius: 2, endRadius: 90))
+                    .frame(width: 180, height: 180)
+                    .offset(x: -40, y: -70)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                // radial sun burst behind palace
+                Circle()
+                    .fill(RadialGradient(colors: [Color.white.opacity(float ? 0.66 : 0.48), .clear], center: .center, startRadius: 4, endRadius: 135))
+                    .frame(width: 270, height: 270)
+                    .offset(y: -12)
+                    .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: float)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                PalaceScene()
+                    .frame(width: 335)
+                    .offset(y: 4)
+                    .shadow(color: Color(hex: 0x1A3D96).opacity(0.22), radius: 12, y: 8)
+            }
+            .overlay {
+                // foreground gems
+                Image(uiImage: GemPainter.shared.image(type: 2))
+                    .resizable().interpolation(.high)
+                    .frame(width: 40, height: 40)
+                    .rotationEffect(.degrees(-14))
+                    .offset(x: -146, y: float ? 62 : 74)
+                    .shadow(color: .black.opacity(0.2), radius: 4, y: 3)
+            }
+            .overlay {
+                Image(uiImage: GemPainter.shared.image(type: 0))
+                    .resizable().interpolation(.high)
+                    .frame(width: 34, height: 34)
+                    .rotationEffect(.degrees(12))
+                    .offset(x: 152, y: float ? 70 : 58)
+                    .shadow(color: .black.opacity(0.2), radius: 4, y: 3)
+            }
+            .overlay {
+                // moving light sweep across the hero card
+                LinearGradient(colors: [.clear, .white.opacity(0.32), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 110, height: 300)
+                    .rotationEffect(.degrees(18))
+                    .offset(x: shine ? 240 : -240)
+                    .blendMode(.plusLighter)
+                    .allowsHitTesting(false)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .shadow(color: Color(hex: 0x0B256D).opacity(0.26), radius: 14, y: 8)
+            .overlay {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .stroke(LinearGradient(colors: [Color(hex: 0xFFF3B0), Color(hex: 0xFFC43C), Color(hex: 0xE98B11)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(.white.opacity(0.45), lineWidth: 1.2)
+                    .padding(5)
+            }
+            .overlay {
+                VStack {
+                    HStack(alignment: .top) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bookmark.fill")
+                                .font(.system(size: 9, weight: .black))
+                                .foregroundStyle(Color(hex: 0xFFE36E))
+                            Text(LevelGuide.chapterTitle(for: level))
+                                .font(.game(11, .heavy))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 27)
+                        .background(Capsule().fill(Color(hex: 0x1E2A86).opacity(0.86)).overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1)))
+                        Spacer(minLength: 4)
+                        HStack(spacing: 4) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 10, weight: .black))
+                                .foregroundStyle(Color(hex: 0xFFE36E))
+                            Text("\(profile.totalStars) / \(LevelGuide.totalPossibleStars)")
+                                .font(.game(11.5, .black))
+                                .foregroundStyle(.white)
+                                .contentTransition(.numericText())
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 27)
+                        .background(Capsule().fill(Color(hex: 0x1E2A86).opacity(0.86)).overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1)))
+                    }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 5) {
+                        SparkleShape().fill(Color(hex: 0xFFE36E)).frame(width: 11, height: 11)
+                        Text("时砂王庭 · 让每一步都闪闪发光")
+                            .font(.game(11.5, .heavy))
+                            .foregroundStyle(Color(hex: 0x263270))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
+                        SparkleShape().fill(Color(hex: 0xFFE36E)).frame(width: 11, height: 11)
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: 27)
-                    .background(Capsule().fill(Color(hex: 0x1E2A86).opacity(0.86)).overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1)))
-                    Spacer(minLength: 4)
-                    HStack(spacing: 4) {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 10, weight: .black))
-                            .foregroundStyle(Color(hex: 0xFFE36E))
-                        Text("\(profile.totalStars) / \(LevelGuide.totalPossibleStars)")
-                            .font(.game(11.5, .black))
-                            .foregroundStyle(.white)
-                            .contentTransition(.numericText())
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 27)
-                    .background(Capsule().fill(Color(hex: 0x1E2A86).opacity(0.86)).overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1)))
+                    .padding(.horizontal, 14)
+                    .frame(height: 29)
+                    .background(Capsule().fill(.white.opacity(0.88)).overlay(Capsule().stroke(Color(hex: 0xFFE184), lineWidth: 1.2)))
+                    .shadow(color: Color(hex: 0x1A2D7A).opacity(0.18), radius: 5, y: 3)
                 }
-                Spacer()
-                HStack(spacing: 5) {
-                    SparkleShape().fill(Color(hex: 0xFFE36E)).frame(width: 11, height: 11)
-                    Text("时砂王庭 · 让每一步都闪闪发光")
-                        .font(.game(11.5, .heavy))
-                        .foregroundStyle(Color(hex: 0x263270))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    SparkleShape().fill(Color(hex: 0xFFE36E)).frame(width: 11, height: 11)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 29)
-                .background(Capsule().fill(.white.opacity(0.88)).overlay(Capsule().stroke(Color(hex: 0xFFE184), lineWidth: 1.2)))
-                .shadow(color: Color(hex: 0x1A2D7A).opacity(0.18), radius: 5, y: 3)
+                .padding(11)
             }
-            .padding(11)
-        }
-        .frame(height: 252)
+            .frame(height: 252)
     }
 
     private var progressCard: some View {

@@ -194,6 +194,9 @@ struct PreGameView: View {
                     GoldButton(title: level.tutorial ? "开始校准 · 30 秒" : "开始挑战", icon: level.tutorial ? "sparkles" : "play.fill", height: 56, fontSize: 21) {
                         app.startSession(from: ctx)
                     }
+                    // 显式锁死 CTA 高度：CandyButtonStyle 内部的 ZStack 含弹性形状，
+                    // 直接放在外层 VStack 里会被分到剩余高度而拉伸成整块黄色区域。
+                    .frame(height: 56)
                     .padding(.horizontal, 22)
                     Button(action: {
                         Haptics.tap()
@@ -206,7 +209,9 @@ struct PreGameView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PressableButtonStyle())
+                    .fixedSize(horizontal: false, vertical: true)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 4)
             }
             .padding(.top, 4)
