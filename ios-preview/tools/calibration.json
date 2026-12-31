@@ -1,0 +1,407 @@
+[
+  {
+    "id": 1,
+    "name": "晨露初醒",
+    "oldTarget": 23760,
+    "suggested": 23760,
+    "winRate": 0.9,
+    "desiredWinRate": 0.94,
+    "objRate": null
+  },
+  {
+    "id": 2,
+    "name": "露台花园",
+    "oldTarget": 24230,
+    "suggested": 24230,
+    "winRate": 0.892,
+    "desiredWinRate": 0.93,
+    "objRate": null
+  },
+  {
+    "id": 3,
+    "name": "喷泉广场",
+    "oldTarget": 22920,
+    "suggested": 22920,
+    "winRate": 0.917,
+    "desiredWinRate": 0.919,
+    "objRate": null
+  },
+  {
+    "id": 4,
+    "name": "石阶回廊",
+    "oldTarget": 24010,
+    "suggested": 24010,
+    "winRate": 0.883,
+    "desiredWinRate": 0.909,
+    "objRate": null
+  },
+  {
+    "id": 5,
+    "name": "蔷薇花墙",
+    "oldTarget": 21310,
+    "suggested": 21310,
+    "winRate": 0.892,
+    "desiredWinRate": 0.898,
+    "objRate": null
+  },
+  {
+    "id": 6,
+    "name": "白鸽钟亭",
+    "oldTarget": 21590,
+    "suggested": 21590,
+    "winRate": 0.908,
+    "desiredWinRate": 0.888,
+    "objRate": null
+  },
+  {
+    "id": 7,
+    "name": "暖风回廊",
+    "oldTarget": 22470,
+    "suggested": 22470,
+    "winRate": 0.917,
+    "desiredWinRate": 0.877,
+    "objRate": null
+  },
+  {
+    "id": 8,
+    "name": "柑橘庭院",
+    "oldTarget": 18490,
+    "suggested": 20450,
+    "winRate": 0.892,
+    "desiredWinRate": 0.867,
+    "objRate": null
+  },
+  {
+    "id": 9,
+    "name": "晨光门扉",
+    "oldTarget": 24740,
+    "suggested": 22170,
+    "winRate": 0.85,
+    "desiredWinRate": 0.856,
+    "objRate": null
+  },
+  {
+    "id": 10,
+    "name": "暮色钟楼",
+    "oldTarget": 21990,
+    "suggested": 20970,
+    "winRate": 0.875,
+    "desiredWinRate": 0.846,
+    "objRate": null
+  },
+  {
+    "id": 11,
+    "name": "薄暮回廊",
+    "oldTarget": 21880,
+    "suggested": 21880,
+    "winRate": 0.867,
+    "desiredWinRate": 0.835,
+    "objRate": null
+  },
+  {
+    "id": 12,
+    "name": "钟摆高台",
+    "oldTarget": 22210,
+    "suggested": 22210,
+    "winRate": 0.808,
+    "desiredWinRate": 0.825,
+    "objRate": null
+  },
+  {
+    "id": 13,
+    "name": "星屑阶梯",
+    "oldTarget": 16990,
+    "suggested": 21220,
+    "winRate": 0.842,
+    "desiredWinRate": 0.815,
+    "objRate": null
+  },
+  {
+    "id": 14,
+    "name": "碎光栈桥",
+    "oldTarget": 22710,
+    "suggested": 21650,
+    "winRate": 0.758,
+    "desiredWinRate": 0.804,
+    "objRate": null
+  },
+  {
+    "id": 15,
+    "name": "晚霞风车",
+    "oldTarget": 25090,
+    "suggested": 21890,
+    "winRate": 0.775,
+    "desiredWinRate": 0.794,
+    "objRate": null
+  },
+  {
+    "id": 16,
+    "name": "齿轮阁楼",
+    "oldTarget": 19440,
+    "suggested": 19440,
+    "winRate": 0.817,
+    "desiredWinRate": 0.783,
+    "objRate": null
+  },
+  {
+    "id": 17,
+    "name": "铜钟回响",
+    "oldTarget": 24390,
+    "suggested": 18870,
+    "winRate": 0.842,
+    "desiredWinRate": 0.773,
+    "objRate": null
+  },
+  {
+    "id": 18,
+    "name": "午夜齿轮",
+    "oldTarget": 19530,
+    "suggested": 19530,
+    "winRate": 0.767,
+    "desiredWinRate": 0.762,
+    "objRate": null
+  },
+  {
+    "id": 19,
+    "name": "银河渡口",
+    "oldTarget": 24040,
+    "suggested": 23010,
+    "winRate": 0.767,
+    "desiredWinRate": 0.752,
+    "objRate": null
+  },
+  {
+    "id": 20,
+    "name": "月影长廊",
+    "oldTarget": 24450,
+    "suggested": 24450,
+    "winRate": 0.708,
+    "desiredWinRate": 0.741,
+    "objRate": null
+  },
+  {
+    "id": 21,
+    "name": "星图密室",
+    "oldTarget": 19180,
+    "suggested": 22370,
+    "winRate": 0.775,
+    "desiredWinRate": 0.731,
+    "objRate": null
+  },
+  {
+    "id": 22,
+    "name": "流光拱桥",
+    "oldTarget": 18070,
+    "suggested": 21120,
+    "winRate": 0.742,
+    "desiredWinRate": 0.72,
+    "objRate": null
+  },
+  {
+    "id": 23,
+    "name": "萤火温室",
+    "oldTarget": 22400,
+    "suggested": 22400,
+    "winRate": 0.733,
+    "desiredWinRate": 0.71,
+    "objRate": null
+  },
+  {
+    "id": 24,
+    "name": "霜月露台",
+    "oldTarget": 20660,
+    "suggested": 21700,
+    "winRate": 0.725,
+    "desiredWinRate": 0.7,
+    "objRate": null
+  },
+  {
+    "id": 25,
+    "name": "极光回廊",
+    "oldTarget": 24150,
+    "suggested": 20740,
+    "winRate": 0.65,
+    "desiredWinRate": 0.689,
+    "objRate": null
+  },
+  {
+    "id": 26,
+    "name": "星轨齿轮",
+    "oldTarget": 21200,
+    "suggested": 21200,
+    "winRate": 0.667,
+    "desiredWinRate": 0.679,
+    "objRate": null
+  },
+  {
+    "id": 27,
+    "name": "观星高塔",
+    "oldTarget": 20580,
+    "suggested": 17960,
+    "winRate": 0.708,
+    "desiredWinRate": 0.668,
+    "objRate": null
+  },
+  {
+    "id": 28,
+    "name": "极光钟塔",
+    "oldTarget": 24850,
+    "suggested": 24850,
+    "winRate": 0.65,
+    "desiredWinRate": 0.658,
+    "objRate": null
+  },
+  {
+    "id": 29,
+    "name": "冰晶大厅",
+    "oldTarget": 23880,
+    "suggested": 23880,
+    "winRate": 0.658,
+    "desiredWinRate": 0.647,
+    "objRate": null
+  },
+  {
+    "id": 30,
+    "name": "霜风回廊",
+    "oldTarget": 23290,
+    "suggested": 23290,
+    "winRate": 0.65,
+    "desiredWinRate": 0.637,
+    "objRate": null
+  },
+  {
+    "id": 31,
+    "name": "雪绒花园",
+    "oldTarget": 19540,
+    "suggested": 22710,
+    "winRate": 0.6,
+    "desiredWinRate": 0.626,
+    "objRate": null
+  },
+  {
+    "id": 32,
+    "name": "冰川涌泉",
+    "oldTarget": 18380,
+    "suggested": 18380,
+    "winRate": 0.65,
+    "desiredWinRate": 0.616,
+    "objRate": null
+  },
+  {
+    "id": 33,
+    "name": "寒星阁楼",
+    "oldTarget": 19400,
+    "suggested": 19400,
+    "winRate": 0.567,
+    "desiredWinRate": 0.605,
+    "objRate": null
+  },
+  {
+    "id": 34,
+    "name": "光棱高台",
+    "oldTarget": 16370,
+    "suggested": 22830,
+    "winRate": 0.583,
+    "desiredWinRate": 0.595,
+    "objRate": null
+  },
+  {
+    "id": 35,
+    "name": "永夜长廊",
+    "oldTarget": 12060,
+    "suggested": 18920,
+    "winRate": 0.575,
+    "desiredWinRate": 0.585,
+    "objRate": null
+  },
+  {
+    "id": 36,
+    "name": "极光之心",
+    "oldTarget": 10110,
+    "suggested": 10900,
+    "winRate": 0.567,
+    "desiredWinRate": 0.574,
+    "objRate": null
+  },
+  {
+    "id": 37,
+    "name": "时砂王庭",
+    "oldTarget": 16190,
+    "suggested": 14990,
+    "winRate": 0.592,
+    "desiredWinRate": 0.564,
+    "objRate": null
+  },
+  {
+    "id": 38,
+    "name": "沙漏之门",
+    "oldTarget": 18920,
+    "suggested": 23400,
+    "winRate": 0.533,
+    "desiredWinRate": 0.553,
+    "objRate": null
+  },
+  {
+    "id": 39,
+    "name": "倒带圣殿",
+    "oldTarget": 18990,
+    "suggested": 19630,
+    "winRate": 0.508,
+    "desiredWinRate": 0.543,
+    "objRate": null
+  },
+  {
+    "id": 40,
+    "name": "时序回廊",
+    "oldTarget": 18010,
+    "suggested": 18010,
+    "winRate": 0.558,
+    "desiredWinRate": 0.532,
+    "objRate": null
+  },
+  {
+    "id": 41,
+    "name": "命运钟楼",
+    "oldTarget": 11870,
+    "suggested": 12950,
+    "winRate": 0.5,
+    "desiredWinRate": 0.522,
+    "objRate": null
+  },
+  {
+    "id": 42,
+    "name": "碎时星海",
+    "oldTarget": 24460,
+    "suggested": 20650,
+    "winRate": 0.517,
+    "desiredWinRate": 0.511,
+    "objRate": null
+  },
+  {
+    "id": 43,
+    "name": "王座前厅",
+    "oldTarget": 14320,
+    "suggested": 16920,
+    "winRate": 0.517,
+    "desiredWinRate": 0.501,
+    "objRate": null
+  },
+  {
+    "id": 44,
+    "name": "永恒齿轮",
+    "oldTarget": 10210,
+    "suggested": 10210,
+    "winRate": 0.517,
+    "desiredWinRate": 0.49,
+    "objRate": null
+  },
+  {
+    "id": 45,
+    "name": "时间尽头",
+    "oldTarget": 21680,
+    "suggested": 17660,
+    "winRate": 0.425,
+    "desiredWinRate": 0.48,
+    "objRate": null
+  }
+]

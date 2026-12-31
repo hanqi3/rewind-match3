@@ -1,0 +1,1157 @@
+{
+  "startedAt": "2026-12-31T10:59:06.542Z",
+  "url": "http://127.0.0.1:4180/index.html",
+  "steps": [
+    {
+      "step": "mobile fullscreen shell",
+      "pass": true,
+      "iw": 390,
+      "ih": 844,
+      "dpr": 2,
+      "sw": 390,
+      "sh": 844,
+      "unframed": true,
+      "sideDisplay": "none",
+      "wrap": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844
+      },
+      "screen": "login",
+      "levels": 45,
+      "hasRWAudio": true,
+      "errs": []
+    },
+    {
+      "step": "boot login screen + 45 levels",
+      "pass": true,
+      "screen": "login",
+      "levels": 45
+    },
+    {
+      "step": "audio not autoplayed before gesture",
+      "pass": true,
+      "unlocked": false,
+      "ctxState": "none",
+      "notesScheduled": 0,
+      "tracks": [
+        "home",
+        "game"
+      ],
+      "sfxCount": 26
+    },
+    {
+      "step": "login -> home; BGM starts after gesture (home mode, notes scheduled)",
+      "pass": true,
+      "screen": "home",
+      "name": "时光旅人",
+      "audio": {
+        "unlocked": true,
+        "ctxState": "running",
+        "musicEnabled": true,
+        "sfxEnabled": true,
+        "currentMode": "home",
+        "notesScheduled": 4,
+        "timerRunning": true
+      }
+    },
+    {
+      "step": "home layout: key controls inside viewport & >=36px hit area",
+      "pass": true,
+      "continueBtn": {
+        "top": 421,
+        "bottom": 475,
+        "left": 28,
+        "right": 362,
+        "w": 334,
+        "h": 54
+      },
+      "tabbar": {
+        "top": 764,
+        "bottom": 830,
+        "left": 14,
+        "right": 376,
+        "w": 362,
+        "h": 66
+      },
+      "tile": {
+        "top": 501,
+        "bottom": 567,
+        "left": 14,
+        "right": 191,
+        "w": 177,
+        "h": 66
+      },
+      "scroll": [
+        844,
+        844
+      ]
+    },
+    {
+      "step": "home topbar: avatar/name/coins/buttons do not overlap, mascot fits its badge & topbar stays in safe area",
+      "pass": true,
+      "ok": {
+        "ok": true,
+        "allIn": true,
+        "heroOK": true,
+        "flagsOK": true,
+        "safeTop": true,
+        "heroBelow": true,
+        "nameOK": true
+      },
+      "flags": {
+        "ovAvatarWho": false,
+        "ovAvatarName": false,
+        "ovNameCoin": false,
+        "ovWhoCoin": false,
+        "ovWhoBtns": false,
+        "ovNameSub": false,
+        "mascotOut": false,
+        "oldPalace": false,
+        "bakedChapter": false,
+        "bakedStars": false,
+        "bakedTag": false,
+        "titleCount": 1
+      },
+      "topbar": {
+        "top": 18,
+        "bottom": 66,
+        "left": 14,
+        "right": 376,
+        "w": 362,
+        "h": 48
+      },
+      "avatar": {
+        "top": 21,
+        "bottom": 63,
+        "left": 14,
+        "right": 56,
+        "w": 42,
+        "h": 42
+      },
+      "mascot": {
+        "top": 26,
+        "bottom": 58,
+        "left": 19,
+        "right": 51,
+        "w": 32,
+        "h": 32
+      },
+      "who": {
+        "top": 24.6,
+        "bottom": 59.4,
+        "left": 63,
+        "right": 215.7,
+        "w": 152.7,
+        "h": 34.8
+      },
+      "name": {
+        "top": 24.6,
+        "bottom": 45.3,
+        "left": 63,
+        "right": 215.7,
+        "w": 152.7,
+        "h": 20.7
+      },
+      "sub": {
+        "top": 47.3,
+        "bottom": 59.4,
+        "left": 63,
+        "right": 215.7,
+        "w": 152.7,
+        "h": 12.1
+      },
+      "coin": {
+        "top": 26,
+        "bottom": 58,
+        "left": 222.7,
+        "right": 282,
+        "w": 59.3,
+        "h": 32
+      },
+      "btns": []
+    },
+    {
+      "step": "home hero card: clean text-free palace-clean.png (710x550) fully visible, only one dynamic text set (no baked chapter/stars/tag)",
+      "pass": true,
+      "heroOK": true,
+      "hero": {
+        "top": 68,
+        "bottom": 348.4,
+        "left": 14,
+        "right": 376,
+        "w": 362,
+        "h": 280.4
+      },
+      "heroImg": {
+        "top": 68,
+        "bottom": 348.4,
+        "left": 14,
+        "right": 376,
+        "w": 362,
+        "h": 280.4
+      },
+      "imgSrc": "assets/palace-clean.png",
+      "imgNatural": [
+        710,
+        550
+      ],
+      "heroText": "序章 · 晨光庭院 时光王国 已通过 0 / 45 关 · ★ 0 / 135",
+      "flags": {
+        "bakedChapter": false,
+        "bakedStars": false,
+        "bakedTag": false,
+        "oldPalace": false,
+        "titleCount": 1
+      }
+    },
+    {
+      "step": "pre-game overlay covers viewport & CTA visible",
+      "pass": true,
+      "preGame": 1,
+      "screen": "home",
+      "pg": {
+        "top": 0,
+        "bottom": 844,
+        "left": 0,
+        "right": 390,
+        "w": 390,
+        "h": 844
+      },
+      "btn": {
+        "top": 762,
+        "bottom": 816,
+        "left": 26,
+        "right": 364,
+        "w": 338,
+        "h": 54
+      },
+      "sheetScroll": {
+        "sh": 764,
+        "ch": 764
+      },
+      "title": "第 1 关 / 共 45 关 · 入门教学序章 · 晨光庭院"
+    },
+    {
+      "step": "start level 1 -> game screen, board & booster dock fully visible, 64 gems, BGM game mode",
+      "pass": true,
+      "levelId": 1,
+      "cells": 64,
+      "gemCount": 64,
+      "moves": 28,
+      "sand": 3,
+      "target": 23760,
+      "hint": "还差 100%",
+      "board": {
+        "top": 254,
+        "bottom": 610,
+        "left": 17,
+        "right": 373,
+        "w": 356,
+        "h": 356
+      },
+      "frame": {
+        "top": 249,
+        "bottom": 615,
+        "left": 12,
+        "right": 378,
+        "w": 366,
+        "h": 366
+      },
+      "dock": {
+        "top": 730,
+        "bottom": 834,
+        "left": 12,
+        "right": 378,
+        "w": 366,
+        "h": 104
+      },
+      "top": {
+        "top": 18,
+        "bottom": 72,
+        "left": 12,
+        "right": 378,
+        "w": 366,
+        "h": 54
+      },
+      "obj": {
+        "top": 78,
+        "bottom": 150,
+        "left": 12,
+        "right": 378,
+        "w": 366,
+        "h": 72
+      },
+      "scroll": [
+        844,
+        844
+      ],
+      "boosters": [
+        [
+          118,
+          87
+        ],
+        [
+          118,
+          87
+        ],
+        [
+          118,
+          87
+        ]
+      ],
+      "rewind": [
+        101,
+        46
+      ],
+      "audio": {
+        "mode": "game",
+        "notes": 15,
+        "ctx": "running"
+      }
+    },
+    {
+      "step": "start goal toast visible & hint line hidden while it shows (no text overlap)",
+      "pass": true,
+      "show": true,
+      "text": "目标 23,760 分 · 28 步 · 时砂 3",
+      "toastOn": true,
+      "toastOpacity": 0,
+      "hintOpacity": 0,
+      "hintText": "目标：还差 23,760 分 ｜ 有效交换后可倒带",
+      "overlap": true,
+      "toast": [
+        692,
+        726
+      ],
+      "hint": [
+        709,
+        724
+      ],
+      "vw": 390,
+      "vh": 844,
+      "firstShown": {
+        "text": "目标 23,760 分 · 28 步 · 时砂 3",
+        "toastOn": true,
+        "hintOpacity": 0,
+        "at": 6376
+      },
+      "shownCount": 1
+    },
+    {
+      "step": "after goal toast fades out, hint line returns (toast-on cleared)",
+      "pass": true,
+      "show": false,
+      "toastOn": false,
+      "hintOpacity": 1,
+      "hintText": "目标：还差 23,760 分 ｜ 有效交换后可倒带"
+    },
+    {
+      "step": "swap resolves: score up, one move used (or frozen), snapshot stored",
+      "pass": true,
+      "move": [
+        3,
+        4
+      ],
+      "moves": 27,
+      "score": 165,
+      "snap": true,
+      "sand": 3,
+      "ended": false,
+      "busy": false
+    },
+    {
+      "step": "rewind restores score/moves, spends 1 sand, leaves cracked gems",
+      "pass": true,
+      "score": 0,
+      "moves": 28,
+      "maxMoves": 28,
+      "sand": 2,
+      "snap": false,
+      "cracked": 1,
+      "rewinding": false,
+      "busy": false
+    },
+    {
+      "step": "clearing a cracked gem triggers freeze UI",
+      "pass": true,
+      "k": 5,
+      "frozen": true,
+      "appFrozen": true,
+      "hudShow": true,
+      "num": "2.3s",
+      "banner": "时间冻结交换不耗步 · 倒计时锁停摆 · 消除裂缝可叠加时长",
+      "busy": false,
+      "moves": 28,
+      "score": 55
+    },
+    {
+      "step": "frozen swap: score rises while moves are not consumed",
+      "pass": true,
+      "m": {
+        "type": "swap",
+        "a": 10,
+        "b": 11
+      },
+      "before": {
+        "moves": 28,
+        "score": 55,
+        "sand": 2
+      },
+      "after": {
+        "moves": 28,
+        "score": 820,
+        "sand": 3,
+        "ended": false
+      },
+      "frozen": true
+    },
+    {
+      "step": "rewind is blocked while frozen (no sand spent)",
+      "pass": true,
+      "before": {
+        "moves": 28,
+        "sand": 3,
+        "score": 820,
+        "snap": true
+      },
+      "after": {
+        "moves": 28,
+        "sand": 3,
+        "score": 820,
+        "snap": true
+      },
+      "toast": "时间冻结中无法倒带 · 等解冻后再用"
+    },
+    {
+      "step": "freeze ends -> normal flow resumes",
+      "pass": true,
+      "frozen": false,
+      "appFrozen": false,
+      "hudShow": false,
+      "ended": false,
+      "busy": false,
+      "moves": 28
+    },
+    {
+      "step": "shuffle booster: consumed, board rebuilt, moves unchanged",
+      "pass": true,
+      "beforeTools": {
+        "tools": {
+          "shuffle": 1,
+          "col": 1,
+          "row": 1
+        },
+        "moves": 28,
+        "score": 820
+      },
+      "afterShuffle": {
+        "tools": {
+          "shuffle": 0,
+          "col": 1,
+          "row": 1
+        },
+        "moves": 28,
+        "score": 820,
+        "busy": false,
+        "cells": 64,
+        "hint": "还差 96%"
+      }
+    },
+    {
+      "step": "row booster: armed -> tap cell 27 -> row cleared, 1 move used",
+      "pass": true,
+      "viaBoardTap": true,
+      "armed": {
+        "toolMode": "row",
+        "tools": {
+          "shuffle": 0,
+          "col": 1,
+          "row": 1
+        },
+        "hint": "清行模式：点选任意一行清除整行（消耗 1 步）· 再点道具可取消"
+      },
+      "afterRow": {
+        "tools": {
+          "shuffle": 0,
+          "col": 1,
+          "row": 0
+        },
+        "moves": 27,
+        "score": 1260,
+        "busy": false,
+        "toolMode": null,
+        "ended": false
+      }
+    },
+    {
+      "step": "real swap loop wins level 1 -> result overlay shows win",
+      "pass": true,
+      "attempt": 1,
+      "played": 18,
+      "overlay": "result",
+      "result": {
+        "win": true,
+        "id": 1,
+        "stars": 3,
+        "score": 24140,
+        "target": 23760,
+        "movesLeft": 9,
+        "coins": 45,
+        "next": 2
+      },
+      "Plevel": 2,
+      "stars1": 3,
+      "coins": 105,
+      "saved": {
+        "level": 2,
+        "stars1": 3,
+        "coins": 105
+      },
+      "sheet": {
+        "top": 134,
+        "bottom": 710,
+        "h": 576,
+        "ih": 844
+      },
+      "nextBtn": {
+        "top": 579,
+        "bottom": 635,
+        "h": 56
+      },
+      "replayExists": true
+    },
+    {
+      "step": "progress persisted to localStorage (level>=2, stars for 1)",
+      "pass": true,
+      "saved": {
+        "level": 2,
+        "stars1": 3,
+        "coins": 105
+      },
+      "Plevel": 2
+    },
+    {
+      "step": "result Next enters level 2 with fresh board",
+      "pass": true,
+      "screen": "game",
+      "overlay": null,
+      "levelId": 2,
+      "cells": 64,
+      "moves": 28,
+      "sand": 3
+    },
+    {
+      "step": "pause overlay opens in-game",
+      "pass": true,
+      "overlay": "pause",
+      "paused": true,
+      "sheet": {
+        "top": 170,
+        "bottom": 674,
+        "h": 504,
+        "ih": 844
+      },
+      "buttons": [
+        "replay",
+        "resume",
+        "to-map"
+      ]
+    },
+    {
+      "step": "map: 5 chapters x 9 = 45 nodes, 2 unlocked after level 1 win, current = 2, scrollable",
+      "pass": true,
+      "screen": "map",
+      "nodes": 45,
+      "unlocked": 2,
+      "locked": 43,
+      "banners": 5,
+      "current": "2",
+      "names": [
+        "第 1–9 关序章 · 晨光庭院跟嘀嗒学会交换、倒带与破锁\n",
+        "尚未解锁第 2 章 · 暮色钟楼在钟声里拆解第一把时间锁\n ",
+        "尚未解锁第 3 章 · 星夜回廊星图与晶体铺成的夜路\n   ",
+        "尚未解锁第 4 章 · 极光钟塔霜雪与极光中的双重倒计时\n ",
+        "尚未解锁第 5 章 · 时砂王庭时间尽头的最终王座\n    "
+      ],
+      "scroll": {
+        "sh": 7345,
+        "ch": 610,
+        "top": 148,
+        "bottom": 758
+      },
+      "tabbarTop": 764,
+      "ih": 844,
+      "sw": 390,
+      "iw": 390
+    },
+    {
+      "step": "tapping a locked node stays on map with hint toast",
+      "pass": true,
+      "screen": "map",
+      "toast": "完成第 2 关后解锁第 9 关（还差 7 关）",
+      "cls": "toast show"
+    },
+    {
+      "step": "map scrolls to chapter 5 / node 45 without being covered by tabbar",
+      "pass": true,
+      "scrollTop": 6735,
+      "lastTop": 575,
+      "lastBottom": 712,
+      "scBottom": 758,
+      "tabbarTop": 764,
+      "ih": 844,
+      "visible": true
+    },
+    {
+      "step": "settings overlay opens from home with music/sound/haptics switches",
+      "pass": true,
+      "overlay": "settings",
+      "switches": [
+        {
+          "k": "music",
+          "on": true
+        },
+        {
+          "k": "sound",
+          "on": true
+        },
+        {
+          "k": "haptics",
+          "on": true
+        }
+      ],
+      "sheet": {
+        "top": 144,
+        "bottom": 700,
+        "h": 555,
+        "ih": 844
+      }
+    },
+    {
+      "step": "music switch off: BGM stops, persisted to localStorage, sound unchanged",
+      "pass": true,
+      "music": false,
+      "sound": true,
+      "audio": {
+        "musicEnabled": false,
+        "sfxEnabled": true,
+        "currentMode": "home",
+        "ctxState": "running",
+        "notes": 144
+      },
+      "rawMusic": false,
+      "rawSound": true,
+      "switchMusic": false
+    },
+    {
+      "step": "sound switch off independently: sfx disabled & persisted",
+      "pass": true,
+      "music": false,
+      "sound": false,
+      "audio": {
+        "musicEnabled": false,
+        "sfxEnabled": false,
+        "ctxState": "running"
+      },
+      "rawMusic": false,
+      "rawSound": false
+    },
+    {
+      "step": "switching music+sound back on resumes home BGM and sfx",
+      "pass": true,
+      "musicEnabled": true,
+      "sfxEnabled": true,
+      "currentMode": "home",
+      "ctxState": "running",
+      "notes": 148,
+      "timer": true
+    },
+    {
+      "step": "profile screen: settings switches, scrollable, within viewport width",
+      "pass": true,
+      "screen": "profile",
+      "switches": [
+        {
+          "k": "music",
+          "on": true
+        },
+        {
+          "k": "sound",
+          "on": true
+        },
+        {
+          "k": "haptics",
+          "on": true
+        }
+      ],
+      "scroll": [
+        844,
+        844
+      ],
+      "danger": {
+        "w": 128,
+        "h": 32
+      },
+      "sw": 390,
+      "iw": 390
+    },
+    {
+      "step": "tutorial overlay opens with complete special-piece/combo/rewind keywords",
+      "pass": true,
+      "overlay": "tutorial",
+      "sheet": {
+        "top": 37,
+        "bottom": 807,
+        "h": 770,
+        "ih": 844
+      },
+      "scroll": {
+        "sh": 855,
+        "ch": 770
+      },
+      "keywords": [
+        "火箭",
+        "TNT",
+        "螺旋桨",
+        "光球",
+        "倒带",
+        "时间锁",
+        "晶体"
+      ],
+      "title": "新手教学",
+      "len": 577
+    },
+    {
+      "step": "node 45 unlocked & pre-game opens (chapter 5)",
+      "pass": true,
+      "preGame": 45,
+      "screen": "map",
+      "title": "第 45 关 / 共 45 关 · 大师第 5 章 · 时砂王庭",
+      "hasStart": true
+    },
+    {
+      "step": "level 45 starts: 8 locks (2 timed) + 8 crystals for real play",
+      "pass": true,
+      "levelId": 45,
+      "name": "时间尽头",
+      "moves": 19,
+      "locks": 8,
+      "lockEls": 8,
+      "crystals": 8,
+      "timed": 2,
+      "specialNames": [
+        "rocket",
+        "tnt",
+        "light",
+        "propeller"
+      ],
+      "overlay": null
+    },
+    {
+      "step": "special pieces + cracked + lock visuals rendered",
+      "pass": true,
+      "specialEls": 4,
+      "spRocket": 2,
+      "spTnt": 2,
+      "spProp": 2,
+      "spLight": 2,
+      "cracked": 1,
+      "crackEls": 1,
+      "timed": 3,
+      "labels": [
+        "火箭",
+        "TNT",
+        "螺旋桨",
+        "光球"
+      ]
+    },
+    {
+      "step": "rocket + rocket combo: banner shown, big clear, 1 move used",
+      "pass": true,
+      "banner": {
+        "banner": "十字爆破火箭 + 火箭 · 整行 + 整列同时清扫 · 组合奖励 +140",
+        "cls": "banner combo show",
+        "show": true,
+        "els": {
+          "beam": 2,
+          "boom": 0,
+          "light": 0,
+          "fly": 1,
+          "spark": 68
+        }
+      },
+      "before": {
+        "score": 0,
+        "moves": 19,
+        "ended": false
+      },
+      "after": {
+        "score": 1955,
+        "moves": 18,
+        "busy": false,
+        "ended": false,
+        "overlay": null
+      }
+    },
+    {
+      "step": "moves exhausted with unmet goals -> lose result (0 stars, next null)",
+      "pass": true,
+      "overlay": "result",
+      "result": {
+        "win": false,
+        "id": 45,
+        "stars": 0,
+        "score": 0,
+        "target": 17660,
+        "movesLeft": 0,
+        "coins": 0,
+        "next": null
+      },
+      "Plevel": 45,
+      "stars1": 3,
+      "coins": 105,
+      "saved": {
+        "level": 45,
+        "stars1": 3,
+        "coins": 105
+      },
+      "sheet": {
+        "top": 111,
+        "bottom": 733,
+        "h": 622,
+        "ih": 844
+      },
+      "nextBtn": null,
+      "replayExists": true
+    },
+    {
+      "step": "lose result returns to map, progress not advanced",
+      "pass": true,
+      "leaveLose": "has",
+      "screen": "map",
+      "overlay": null,
+      "level": 45
+    },
+    {
+      "step": "before reload",
+      "music": false,
+      "savedMusic": false,
+      "savedLevel": 45,
+      "savedStars1": 3,
+      "ctx": "running",
+      "mode": "home"
+    },
+    {
+      "step": "after reload: still logged in, level 45 unlocked preserved, star record & music-off preserved, no autoplay",
+      "pass": true,
+      "screen": "home",
+      "name": "时光旅人",
+      "level": 45,
+      "stars1": 3,
+      "coins": 105,
+      "music": false,
+      "sound": true,
+      "audio": {
+        "unlocked": false,
+        "ctxState": "none",
+        "musicEnabled": false,
+        "sfxEnabled": true,
+        "currentMode": null,
+        "notes": 0
+      },
+      "errs": []
+    },
+    {
+      "step": "music re-enabled after reload: starts on gesture in home mode",
+      "pass": true,
+      "musicEnabled": true,
+      "ctxState": "running",
+      "currentMode": "home",
+      "notes": 3,
+      "timer": true,
+      "unlocked": true
+    },
+    {
+      "step": "desktop (1280x800): showcase shell retained (side panel visible, phone frame 390x844 scaled to fit & centered)",
+      "pass": true,
+      "iw": 1280,
+      "ih": 800,
+      "unframed": false,
+      "sideDisplay": "block",
+      "sideVisible": 322,
+      "sideLeft": 279,
+      "sideRight": 601,
+      "wrap": {
+        "x": 647,
+        "y": 17,
+        "w": 354,
+        "h": 766
+      },
+      "natural": {
+        "w": 390,
+        "h": 844
+      },
+      "transform": "matrix(0.907583, 0, 0, 0.907583, 0, 0)",
+      "position": "relative",
+      "margin": "-39px -18px",
+      "scrollW": 1280,
+      "scrollH": 800
+    },
+    {
+      "step": "desktop shell home: topbar parts & clean hero stay inside phone frame, no overlap, no baked text",
+      "pass": true,
+      "ok": {
+        "ok": true,
+        "allIn": true,
+        "heroOK": true,
+        "flagsOK": true,
+        "safeTop": true,
+        "heroBelow": true,
+        "nameOK": true
+      },
+      "flags": {
+        "ovAvatarWho": false,
+        "ovAvatarName": false,
+        "ovNameCoin": false,
+        "ovWhoCoin": false,
+        "ovWhoBtns": false,
+        "ovNameSub": false,
+        "mascotOut": false,
+        "oldPalace": false,
+        "bakedChapter": false,
+        "bakedStars": false,
+        "bakedTag": false,
+        "titleCount": 1
+      },
+      "wrap": {
+        "top": 17,
+        "bottom": 783,
+        "left": 647,
+        "right": 1001,
+        "w": 354,
+        "h": 766
+      },
+      "topbar": {
+        "top": 56.9,
+        "bottom": 100.5,
+        "left": 659.7,
+        "right": 988.3,
+        "w": 328.5,
+        "h": 43.6
+      },
+      "avatar": {
+        "top": 59.7,
+        "bottom": 97.8,
+        "left": 659.7,
+        "right": 697.8,
+        "w": 38.1,
+        "h": 38.1
+      },
+      "mascot": {
+        "top": 64.2,
+        "bottom": 93.2,
+        "left": 664.3,
+        "right": 693.3,
+        "w": 29,
+        "h": 29
+      },
+      "who": {
+        "top": 62.9,
+        "bottom": 94.5,
+        "left": 704.2,
+        "right": 835,
+        "w": 130.8,
+        "h": 31.5
+      },
+      "name": {
+        "top": 62.9,
+        "bottom": 81.7,
+        "left": 704.2,
+        "right": 835,
+        "w": 130.8,
+        "h": 18.8
+      },
+      "sub": {
+        "top": 83.5,
+        "bottom": 94.5,
+        "left": 704.2,
+        "right": 835,
+        "w": 130.8,
+        "h": 10.9
+      },
+      "coin": {
+        "top": 64.2,
+        "bottom": 93.2,
+        "left": 841.3,
+        "right": 903,
+        "w": 61.6,
+        "h": 29
+      },
+      "hero": {
+        "top": 102.3,
+        "bottom": 356.8,
+        "left": 659.7,
+        "right": 988.3,
+        "w": 328.5,
+        "h": 254.5
+      },
+      "heroImg": {
+        "top": 102.3,
+        "bottom": 356.8,
+        "left": 659.7,
+        "right": 988.3,
+        "w": 328.5,
+        "h": 254.5
+      },
+      "imgSrc": "assets/palace-clean.png",
+      "heroText": "第 5 章 · 时砂王庭 时光王国 已通过 1 / 45 关 · ★ 3 / 135"
+    },
+    {
+      "step": "desktop shell (1280x800) game: goal toast shows inside phone frame & hint line hidden",
+      "pass": true,
+      "show": true,
+      "text": "目标 23,760 分 · 28 步 · 时砂 3",
+      "toastOn": true,
+      "toastOpacity": 1,
+      "hintOpacity": 0,
+      "hintText": "目标：还差 23,760 分 ｜ 有效交换后可倒带",
+      "toastInWrap": true,
+      "wrap": {
+        "x": 647,
+        "y": 17,
+        "w": 354,
+        "h": 766
+      },
+      "vw": 1280,
+      "vh": 800
+    },
+    {
+      "step": "desktop shell: hint line returns after goal toast fades",
+      "pass": true,
+      "show": false,
+      "toastOn": false,
+      "hintOpacity": 1,
+      "hintText": "目标：还差 23,760 分 ｜ 有效交换后可倒带"
+    },
+    {
+      "step": "back to 390x844 mobile: fullscreen again (no desktop side panel, no fake phone)",
+      "pass": true,
+      "unframed": true,
+      "side": "none",
+      "wrap": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844
+      }
+    },
+    {
+      "step": "README screenshot refs exist + core 01..12 present",
+      "pass": true,
+      "readmeRefs": [
+        "05-game.png",
+        "10-specials.png",
+        "11-combo.png",
+        "01-login.png",
+        "02-home.png",
+        "03-map.png",
+        "04-pregame.png",
+        "06-rewind.png",
+        "07-freeze.png",
+        "08-win.png",
+        "09-lose.png",
+        "12-base-gems.png",
+        "13-settings.png",
+        "14-tutorial.png",
+        "14-tutorial-2.png",
+        "15-level45.png",
+        "09-profile.png",
+        "16-desktop.png"
+      ],
+      "missing": [],
+      "missingCore": [],
+      "shots": [
+        {
+          "n": "01-login.png",
+          "bytes": 945421
+        },
+        {
+          "n": "02-home.png",
+          "bytes": 966503
+        },
+        {
+          "n": "03-map.png",
+          "bytes": 1075552
+        },
+        {
+          "n": "04-pregame.png",
+          "bytes": 451880
+        },
+        {
+          "n": "05-game.png",
+          "bytes": 1069466
+        },
+        {
+          "n": "06-rewind.png",
+          "bytes": 1154962
+        },
+        {
+          "n": "07-freeze.png",
+          "bytes": 1085445
+        },
+        {
+          "n": "08-win.png",
+          "bytes": 335631
+        },
+        {
+          "n": "09-lose.png",
+          "bytes": 352892
+        },
+        {
+          "n": "09-profile.png",
+          "bytes": 605612
+        },
+        {
+          "n": "10-specials.png",
+          "bytes": 1175821
+        },
+        {
+          "n": "11-combo.png",
+          "bytes": 1336195
+        },
+        {
+          "n": "12-base-gems.png",
+          "bytes": 1085586
+        },
+        {
+          "n": "13-settings.png",
+          "bytes": 335349
+        },
+        {
+          "n": "14-tutorial-2.png",
+          "bytes": 455850
+        },
+        {
+          "n": "14-tutorial.png",
+          "bytes": 440014
+        },
+        {
+          "n": "15-level45.png",
+          "bytes": 1109068
+        },
+        {
+          "n": "16-desktop.png",
+          "bytes": 689592
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "warnings": [],
+  "pageErrors": [],
+  "ok": true,
+  "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "endedAt": "2026-12-31T11:00:27.682Z"
+}

@@ -1,11 +1,36 @@
-/* ================= 倒带三消 · iOS WebGL 交互预览 ================= */
+/* ================= 倒带三消 · 交互主程序 =================
+ * 依赖：
+ *   levels.js — window.RWLevels（45 关 / 5 章数据）与 window.RWCore（纯逻辑核心）
+ *   audio.js  — window.RWAudio（原创程序化 WebAudio BGM 与音效）
+ * 说明：
+ *   - 棋盘生成、消除结算、特殊棋子与 combo、时间锁与晶体全部走同一份 RWCore，
+ *     与 tools/sim.mjs 的自动通关模拟器保持 100% 一致。
+ *   - 进度、音乐/音效开关、触感开关写入 localStorage；首次用户手势后才启动 BGM。
+ */
 (() => {
 'use strict';
+
+const LEVELS = window.RWLevels || [];
+const C = window.RWCore;
+const META = window.RWLevelMeta || {};
+const CHAPTERS = META.chapters || [];
+const STAR_BONUS = META.starBonus || 15;
+const REPLAY_REWARD = META.replayReward || (stars => 15 + stars * 5);
 const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wait = ms => new Promise(res => setTimeout(res, ms));
+const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+const now = () => performance.now();
+const rnd = Math.random;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = $('#app');
-const fmt = n => Math.round(n).toLocaleString('en-US');
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const randType = () => Math.floor(Math.random() * 6);
+const phone = $('#phone');
+
+if (!app || !C || !LEVELS.length) {
+  if (app) app.innerHTML = '<div style="padding:28px;color:#fff;font:600 14px/1.7 system-ui,sans-serif">资源加载失败：请确认 levels.js / audio.js 与 index.html 同目录可访问。</div>';
+  return;
+}
 
 /* ---------- icons ---------- */
 const I = {
@@ -26,9 +51,12 @@ const I = {
   gear: '<svg viewBox="0 0 24 24" class="ic fill"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.1 7.1 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" class="ic fill"><path d="M12 2.5 14.4 9 21 12l-6.6 3L12 21.5 9.6 15 3 12l6.6-3L12 2.5Z"/></svg>',
   compass: '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" class="ic"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
+  next: '<svg viewBox="0 0 24 24" class="ic fill"><path d="M5 5.5v13l9-6.5Z"/><rect x="15.5" y="5" width="3.5" height="14" rx="1.4"/></svg>',
 };
+const icon = (name, cls = '') => `<svg viewBox="0 0 24 24" class="ic ${cls}"><use href="#ic-${name}"/></svg>`;
 
-const mascotSVG = `<svg class="mascot" viewBox="0 0 110 110" aria-hidden="true">
+const mascotSVG = () => `<svg class="mascot" viewBox="0 0 110 110" aria-hidden="true">
 <defs><radialGradient id="mg" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#fff4b8"/><stop offset=".55" stop-color="#ffd15c"/><stop offset="1" stop-color="#f29a1e"/></radialGradient><radialGradient id="mf" cx="45%" cy="38%" r="75%"><stop offset="0" stop-color="#fffef4"/><stop offset="1" stop-color="#ffedbe"/></radialGradient></defs>
 <path d="M36 19 42 8l10 8 8-8 5 12Z" fill="#ffc533" stroke="#e58f12" stroke-width="2.2" stroke-linejoin="round"/>
 <circle cx="55" cy="59" r="41" fill="#c8740e" opacity=".35"/>
@@ -43,53 +71,125 @@ const mascotSVG = `<svg class="mascot" viewBox="0 0 110 110" aria-hidden="true">
 <path d="M10 24l3 6 6 3-6 3-3 6-3-6-6-3 6-3Z" fill="#fff" opacity=".85"/><circle cx="96" cy="40" r="3" fill="#fff" opacity=".8"/>
 </svg>`;
 
-/* ---------- data ---------- */
-const NODES = [
-  { id: 6, name: '薄暮回廊', stars: 3, state: 'done', desc: '让夕阳停在钟楼前。' },
-  { id: 7, name: '钟摆高台', stars: 2, state: 'done', desc: '数清钟摆的每一步。' },
-  { id: 8, name: '星屑阶梯', stars: 0, state: 'current', desc: '踩着星屑往上走，记得留意步数。' },
-  { id: 9, name: '碎光栈桥', stars: 0, state: 'locked', desc: '通过上一关后解锁。' },
-  { id: 10, name: '午夜齿轮', stars: 0, state: 'locked', desc: '通过上一关后解锁。' },
-  { id: 11, name: '王庭钟楼', stars: 0, state: 'locked', desc: '通过上一关后解锁。' },
-];
-const TOOL_DEFS = [
-  { key: 'shuffle', name: '洗牌', cls: 't-s', ic: I.shuffle, desc: '重排全部棋子<br>不消耗步数' },
-  { key: 'col', name: '清列', cls: 't-c', ic: I.col, desc: '点选一列清除<br>消耗 1 步' },
-  { key: 'row', name: '清行', cls: 't-r', ic: I.row, desc: '点选一行清除<br>消耗 1 步' },
-];
-
-const state = { screen: 'login', name: '时之旅人', stars: 19, coins: 1680, sound: true, haptic: true, pgReturn: 'home', pendingLevel: 8, result: null };
-try {
-  const prof = JSON.parse(localStorage.getItem('rw_preview_profile') || 'null');
-  if (prof) { state.name = prof.name || state.name; state.sound = prof.sound !== false; state.haptic = prof.haptic !== false; }
-} catch (e) {}
-
-function saveProfile() {
-  try { localStorage.setItem('rw_preview_profile', JSON.stringify({ name: state.name, sound: state.sound, haptic: state.haptic })); } catch (e) {}
-}
-function getStats() {
-  try { return JSON.parse(localStorage.getItem('rw_preview_stats') || '{"games":0,"wins":0,"best":0,"bestChain":0,"rewinds":0}'); } catch (e) { return { games: 0, wins: 0, best: 0, bestChain: 0, rewinds: 0 }; }
-}
-function saveStats(s) { try { localStorage.setItem('rw_preview_stats', JSON.stringify(s)); } catch (e) {} }
-function getAura() {
-  let hist = [];
-  try { hist = JSON.parse(localStorage.getItem('rw_preview_aura') || '[]'); } catch (e) {}
-  const last2 = hist.slice(-2), last3 = hist.slice(-3);
-  if (last2.length === 2 && last2.every(x => x === 'lose')) return { mode: '舒缓节奏', skill: 38, target: 1500, moves: 28, desc: '连续两局差一点？嘀嗒把目标分调低、还多给两步，陪你找回节奏。' };
-  if (last3.length === 3 && last3.every(x => x === 'win')) return { mode: '进阶挑战', skill: 68, target: 2000, moves: 24, desc: '最近很顺手？目标分提高一点、步数收紧一步，试试更高效的路线。' };
-  return { mode: '均衡节奏', skill: 54, target: 1800, moves: 26, desc: '节奏刚好。目标分与步数保持在均衡档，专心跳好每一步。' };
-}
-function recordOutcome(result) {
-  try { let h = JSON.parse(localStorage.getItem('rw_preview_aura') || '[]'); h.push(result); h = h.slice(-5); localStorage.setItem('rw_preview_aura', JSON.stringify(h)); } catch (e) {}
-}
-function levelInfo(id) {
-  const nd = NODES.find(n => n.id === id) || NODES[2];
-  const aura = getAura();
-  const offset = { 6: -420, 7: -240, 8: 0, 9: 160, 10: 320, 11: 480 }[nd.id] || 0;
-  return { ...nd, target: Math.max(900, Math.round((aura.target + offset) / 10) * 10), moves: aura.moves + (nd.id === 8 ? 0 : (nd.id < 8 ? 2 : -1)), timedLocks: nd.id >= 8 ? 2 : 1 };
+const GEM_NAMES = ['红宝石', '黄水晶', '绿宝石', '蓝宝石', '紫水晶', '青玉'];
+const SPECIAL_GLYPH = { rocket: 'sp-rocket', tnt: 'sp-tnt', light: 'sp-light', propeller: 'sp-propeller' };
+const SPECIAL_LABEL = { rocket: '火箭', tnt: 'TNT', light: '光球', propeller: '螺旋桨' };
+function specialSVG(kind, cls) {
+  const id = { rocket: 'sp-rocket', tnt: 'sp-tnt', light: 'sp-light', propeller: 'sp-propeller' }[kind] || 'sp-rocket';
+  return `<svg viewBox="0 0 100 100" class="${cls || ''}" aria-hidden="true"><use href="#${id}"/></svg>`;
 }
 
-/* ---------- WebGL sky ---------- */
+/* ---------- 关卡 / 章节辅助 ---------- */
+const levelAt = id => LEVELS[clamp(parseInt(id, 10) || 1, 1, LEVELS.length) - 1];
+const chapterOf = id => CHAPTERS.find(ch => id >= ch.from && id <= ch.to) || CHAPTERS[CHAPTERS.length - 1] || { id: 1, short: '第 1 章', name: '', color: '#4f7df5', dark: '#263f9e', from: 1, to: LEVELS.length };
+const chapterTitle = ch => `${ch.short || '第 ' + ch.id + ' 章'} · ${ch.name}`;
+
+/* ---------- 进度存档（localStorage） ---------- */
+const SAVE_KEY = 'rw_meta_v1';
+const STAT_DEF = { games: 0, wins: 0, rewinds: 0, bestChain: 0, bestScore: 0, bestStars: 0, crystals: 0 };
+const DEFAULT_PROGRESS = () => ({ name: '', email: '', sound: true, music: true, haptics: true, tutSeen: false, level: 1, stars: {}, coins: 60, stats: { ...STAT_DEF } });
+function loadProgress() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      const d = DEFAULT_PROGRESS();
+      const stars = {};
+      if (raw.stars && typeof raw.stars === 'object') {
+        for (const k of Object.keys(raw.stars)) {
+          const id = parseInt(k, 10), v = clamp(parseInt(raw.stars[k], 10) || 0, 0, 3);
+          if (id >= 1 && id <= LEVELS.length && v > 0) stars[id] = v;
+        }
+      }
+      const lv = clamp(parseInt(raw.level, 10) || 1, 1, LEVELS.length);
+      return {
+        ...d, name: String(raw.name || '').slice(0, 16), email: String(raw.email || '').slice(0, 40),
+        sound: raw.sound !== false, music: raw.music !== false, haptics: raw.haptics !== false,
+        tutSeen: !!raw.tutSeen, level: lv, stars, coins: Math.max(0, Math.round(Number(raw.coins) || 0)),
+        stats: { ...STAT_DEF, ...(raw.stats && typeof raw.stats === 'object' ? raw.stats : {}) },
+      };
+    }
+  } catch (e) {}
+  return DEFAULT_PROGRESS();
+}
+let P = loadProgress();
+function saveProgress() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); } catch (e) {} }
+const starsOf = id => P.stars[id] || 0;
+const totalStars = () => LEVELS.reduce((s, l) => s + starsOf(l.id), 0);
+const MAX_STARS = LEVELS.length * 3;
+const unlocked = id => id >= 1 && id <= P.level && id <= LEVELS.length;
+const currentLevelId = () => clamp(P.level, 1, LEVELS.length);
+const clearedCount = () => Object.keys(P.stars).length;
+const selectedTool = { value: null };
+
+/* ---------- 音频层：RWAudio 封装（手势解锁 / BGM 切歌 / 节流 / 开关持久化） ---------- */
+const RWA = window.RWAudio || null;
+let audioTouched = false;
+function audioUnlock() {
+  if (!RWA) return;
+  audioTouched = true;
+  try { RWA.unlock(); } catch (e) {}
+  musicSync();
+}
+function musicSync() {
+  if (!RWA) return;
+  try { RWA.startMusic(state.screen === 'game' ? 'game' : 'home'); } catch (e) {}
+}
+function applyAudioSettings() {
+  if (!RWA) return;
+  try { RWA.setMusic(P.music); RWA.setSfx(P.sound); } catch (e) {}
+}
+const SFX_GAP = { click: 25, swap: 35, match: 40, crystal: 45, lockHit: 45, lock: 60, rocket: 55, tnt: 65, propeller: 55, light: 75, combo: 90, bad: 80, open: 40, close: 40, win: 200, lose: 200, freeze: 200, rewind: 200, rewindEnd: 120, star: 0 };
+const lastSfx = {};
+function sfx(name, opts = {}) {
+  if (!P.sound || !RWA) return;
+  const t = now(), gap = SFX_GAP[name] ?? 35;
+  if (!opts.force && lastSfx[name] && t - lastSfx[name] < gap) return;
+  lastSfx[name] = t;
+  try { RWA.sfx(name, opts); } catch (e) {}
+}
+function setSoundSetting(key, on) {
+  if (key === 'music') { P.music = !!on; if (RWA) { try { RWA.setMusic(P.music); } catch (e) {} } if (P.music) audioUnlock(); }
+  if (key === 'sound') { P.sound = !!on; if (RWA) { try { RWA.setSfx(P.sound); } catch (e) {} } }
+  if (P.sound) sfx('click', { force: true });
+  saveProgress();
+}
+function buzz(ms = 14) {
+  if (!P.haptics) return;
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+}
+
+/* ---------- 全局状态 ---------- */
+const state = {
+  screen: 'home',    // login | home | map | profile | game
+  preGame: null,     // 开局预览的关卡 id
+  overlay: null,     // pause | help | tutorial | settings | result | null
+  overlayKind: null,
+  result: null,
+  levelId: null,
+  started: false,
+  sideOpen: false,
+};
+
+/* ---------- 舞台适配：移动端真全屏 / 桌面保留展示壳 ---------- */
+function fitStage() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const wrap = $('#stageWrap');
+  const desktop = vw >= 900 && vh >= 560;
+  document.body.classList.toggle('unframed', !desktop);
+  if (!wrap || !phone) return;
+  if (desktop) {
+    const sideW = vw >= 1100 ? 368 : 0;
+    const sc = Math.min((vh - 34) / 844, (vw - sideW - 70) / 390, 1.02);
+    wrap.style.transform = `scale(${sc})`;
+    wrap.style.margin = `${Math.round((844 * (sc - 1)) / 2)}px ${Math.round((390 * (sc - 1)) / 2)}px`;
+  } else {
+    wrap.style.transform = '';
+    wrap.style.margin = '0';
+  }
+  if (state.screen === 'game') setTimeout(() => { if (G && state.screen === 'game' && !G.reduced) syncHUD(); }, 40);
+}
+
+/* ---------- WebGL 天空（跟随实际舞台尺寸） ---------- */
 (function initGL() {
   const canvas = $('#gl');
   let gl = null;
@@ -105,35 +205,28 @@ float noise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);
 float fbm(vec2 p){float s=0.0,a=0.5;for(int i=0;i<4;i++){s+=a*noise(p);p=p*2.03+vec2(1.7,9.2);a*=0.5;}return s;}
 void main(){
  vec2 uv=gl_FragCoord.xy/res;
- vec2 p=vec2(uv.x,1.0-uv.y); // y: top 0 -> bottom 1
+ vec2 p=vec2(uv.x,1.0-uv.y);
  vec3 top=vec3(.22,.60,.96), mid=vec3(.52,.86,1.0), low=vec3(.93,.975,1.0);
  vec3 col=mix(top,mid,smoothstep(0.0,.62,p.y));
  col=mix(col,low,smoothstep(.55,1.0,p.y));
- // warm sun glow, upper right
  vec2 sunp=(p-vec2(.90,.06))*vec2(1.0,1.4);
  float sun=exp(-dot(sunp,sunp)*6.5);
  col=mix(col,vec3(1.0,.97,.82),sun*.85);
- // sweet mint glow upper left
  vec2 lp=(p-vec2(.05,.10))*vec2(1.1,1.5);
  col=mix(col,vec3(.70,.97,.92),exp(-dot(lp,lp)*5.0)*.55);
- // lavender veil bottom corners
  float veil=smoothstep(.6,1.0,p.y)*smoothstep(.25,.9,abs(p.x-.5)*1.7);
  col=mix(col,vec3(.83,.80,1.0),veil*.45);
- // light rays
  vec2 rp=p-vec2(.86,.02); float ang=atan(rp.y,rp.x);
  float rays=pow(max(0.,sin(ang*22.0+t*.22)),6.0)*exp(-length(rp)*2.3);
  col+=vec3(1.0,.95,.78)*rays*.14;
- // soft cumulus bands
  vec2 cp=vec2(p.x*2.6+p.y*.45+t*.008, p.y*5.0 - t*.012);
  float f=fbm(cp);
  float cl=smoothstep(.52,.74,f+.08*sin(p.x*5.0+t*.05));
  cl*=.38*smoothstep(.12,.95,p.y);
  col=mix(col,vec3(1.0,.995,.985),cl);
- // fine wisps drifting sideways
  vec2 wp=vec2(p.x*5.2 - t*.017 + p.y*.8, p.y*11.0 + 4.0 + p.x*.3);
  float w=fbm(wp);
  col=mix(col,vec3(1.0),smoothstep(.58,.8,w)*.24);
- // far bokeh orbs
  for(int i=0;i<6;i++){
    float fi=float(i);
    vec2 c=vec2(fract(.13*fi+.17+sin(t*.06+fi*2.1)*.05), fract(.11*fi+.09+cos(t*.05+fi)*.04));
@@ -142,7 +235,6 @@ void main(){
    float orb=smoothstep(r,r*.3,d);
    col+=vec3(1.0,.97,.85)*orb*(.07+.03*sin(t*.8+fi));
  }
- // glints
  for(int i=0;i<9;i++){
    float fi=float(i);
    vec2 s=vec2(hash(vec2(fi,7.3)),hash(vec2(fi,3.1))*.78+.06);
@@ -150,7 +242,6 @@ void main(){
    vec2 d=(p-s)*vec2(1.0,1.7); float gl=exp(-dot(d,d)*2400.0);
    col+=vec3(1.0,.98,.86)*gl*tw*1.3;
  }
- // faint film grain
  col+=(hash(uv*vec2(1200.,900.)+fract(t)*70.)-.5)*.012;
  gl_FragColor=vec4(col,1.0);
 }`;
@@ -164,1222 +255,1372 @@ void main(){
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const uRes = gl.getUniformLocation(prog, 'res'), uT = gl.getUniformLocation(prog, 't');
-  const W = 390, H = 844;
-  function resize() { const dpr = Math.min(window.devicePixelRatio || 1, 2); const w = Math.round(W * dpr), h = Math.round(H * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } gl.viewport(0, 0, w, h); }
-  resize(); addEventListener('resize', resize);
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    const cw = Math.max(120, rect.width || phone.clientWidth || 390), chh = Math.max(240, rect.height || phone.clientHeight || 844);
+    const w = Math.round(cw * dpr), h = Math.round(chh * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  resize(); addEventListener('resize', resize); setTimeout(resize, 60);
   const t0 = performance.now();
-  function frame(now) {
-    gl.uniform2f(uRes, canvas.width, canvas.height); gl.uniform1f(uT, (now - t0) / 1000);
+  function frame(n) {
+    gl.uniform2f(uRes, canvas.width, canvas.height); gl.uniform1f(uT, (n - t0) / 1000);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();
 
-/* ---------- audio ---------- */
-let ac = null;
-function audio() { if (!state.sound) return null; try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch (e) { return null; } }
-function tone(freq, dur = .12, type = 'sine', vol = .07, delay = 0, slideTo = null) {
-  const a = audio(); if (!a) return;
-  try {
-    const t = a.currentTime + delay; const o = a.createOscillator(), g = a.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, t); if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .03);
-  } catch (e) {}
-}
-function sfx(kind, n = 1) {
-  switch (kind) {
-    case 'click': tone(660, .06, 'triangle', .04); break;
-    case 'swap': tone(420, .07, 'sine', .05); tone(620, .08, 'sine', .04, .05); break;
-    case 'bad': tone(160, .16, 'sawtooth', .045, 0, 110); break;
-    case 'match': { const base = [523, 587, 659, 784, 880, 988][Math.min(5, n - 1)]; tone(base, .12, 'triangle', .06); tone(base * 1.5, .16, 'sine', .05, .06); break; }
-    case 'freeze': [880, 1108, 1318, 1760].forEach((f, i) => tone(f, .22, 'sine', .05, i * .07)); break;
-    case 'rewind': tone(620, .5, 'sawtooth', .035, 0, 120); tone(310, .5, 'square', .018, 0, 70); break;
-    case 'rewindEnd': tone(330, .1, 'triangle', .05); tone(523, .16, 'triangle', .05, .09); break;
-    case 'win': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .28, 'triangle', .065, i * .11)); break;
-    case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(f, .26, 'sine', .055, i * .14)); break;
-    case 'lock': tone(220, .1, 'square', .04); tone(180, .14, 'square', .035, .06); break;
-    case 'rocket': tone(900, .22, 'sawtooth', .04, 0, 180); tone(1200, .12, 'triangle', .04, .05, 300); break;
-    case 'tnt': tone(120, .3, 'square', .06, 0, 42); tone(80, .35, 'sawtooth', .05, .03, 35); tone(520, .1, 'triangle', .04); break;
-    case 'light': [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, .24, 'sine', .045, i * .045)); break;
-    case 'propeller': tone(520, .08, 'triangle', .05, 0, 1040); tone(760, .1, 'triangle', .045, .08, 1280); break;
-    case 'combo': [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, .22, 'triangle', .055, i * .055)); break;
-  }
-}
-function buzz(ms = 12) { if (state.haptic && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } }
-
-/* ---------- toast / banners ---------- */
+/* ---------- toast / banner ---------- */
 let toastTimer = null;
 function toast(msg) {
-  const t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+  const t = $('#toast'); if (!t) return;
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
 }
-let gameToastTimer = null;
-function gameToast(msg, ms = 1700) {
+function gameToast(msg, ms = 1600) {
   const t = $('#gameToast'); if (!t) { toast(msg); return; }
-  t.textContent = msg; t.classList.add('show'); clearTimeout(gameToastTimer); gameToastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  const scr = t.closest('.screen'); if (scr) scr.classList.add('toast-on');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(gameToast._t);
+  /* 提示条显示期间 .toast-on 让 #hintLine 完全隐藏（不再两行文字叠压）；默认 1.6s，开局目标提示用 2.6s 便于读清目标 */
+  gameToast._t = setTimeout(() => { t.classList.remove('show'); if (scr) scr.classList.remove('toast-on'); }, ms);
 }
-let bannerTimer = null;
-function banner(title, sub = '', cls = '', ms = 1400) {
+function banner(title, sub, cls = '', ms = 1500) {
   const b = $('#banner'); if (!b) return;
-  b.className = 'banner ' + cls; b.innerHTML = `<b>${title}</b>${sub ? `<small>${sub}</small>` : ''}`;
-  requestAnimationFrame(() => b.classList.add('show'));
-  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('show'), ms);
+  b.className = 'banner ' + cls;
+  b.innerHTML = `<b>${title}</b>${sub ? `<small>${sub}</small>` : ''}`;
+  // 触发重排以重启动画
+  void b.offsetWidth;
+  b.classList.add('show');
+  clearTimeout(banner._t);
+  banner._t = setTimeout(() => b.classList.remove('show'), ms);
 }
 
-/* ---------- shared pieces ---------- */
-function mascot() { return `<div class="mascot">${mascotSVG.replace(/id="([a-z]+)"/g, (m, id) => `id="${id}"`)}</div>`; }
+/* ================================================================
+ *  界面渲染：登录 / 首页 / 冒险地图 / 我的 / 开局预览 / 各类弹层
+ * ================================================================ */
+const GEM_COLORS = ['#ffb01f', '#ff4f8a', '#35c97a', '#3f9bff', '#9a6bff', '#22c4d6'];
+
 function topbar() {
-  const initial = (state.name || '时').slice(0, 1);
+  const id = currentLevelId(), ch = chapterOf(id);
   return `<header class="topbar">
-    <div class="mini-avatar">${initial}</div>
-    <div class="who"><b>${state.name}</b><span>★ ${state.stars} 星 · 第 2 章</span></div>
-    <div class="pill coin"><span class="star-coin">★</span>${fmt(state.coins)}</div>
-    <button class="round-btn" data-act="help" aria-label="玩法帮助">${I.help}</button>
-    <button class="round-btn" data-act="settings" aria-label="设置">${I.gear}</button>
+    <div class="mini-avatar">${mascotSVG()}</div>
+    <div class="who"><b>${esc(P.name || '时间旅人')}</b><span>★ ${totalStars()} / ${MAX_STARS} · ${esc(ch.short)} ${esc(ch.name)}</span></div>
+    <div class="pill coin"><span class="star-coin">★</span><b>${fmt(P.coins)}</b></div>
+    <button class="round-btn" data-act="help" aria-label="玩法手册">${I.help}</button>
+    <button class="round-btn" data-act="settings" aria-label="声音与设置">${I.gear}</button>
   </header>`;
 }
 function tabbar(active) {
   const tabs = [['home', '王国', I.home], ['map', '冒险', I.map], ['profile', '我的', I.user]];
-  return `<nav class="tabbar">${tabs.map(([k, label, ic]) => `<button class="${active === k ? 'active' : ''}" data-jump="${k}">${ic}<span>${label}</span></button>`).join('')}</nav>`;
+  return `<nav class="tabbar" aria-label="主导航">${tabs.map(([k, label, ic]) => `<button class="${active === k ? 'active' : ''}" data-jump="${k}"><span class="tb-ic">${ic}</span><span>${label}</span></button>`).join('')}</nav>`;
 }
 
-/* ---------- screens ---------- */
 function renderLogin() {
   return `<section class="screen login">
     <div class="login-top">
-      <img class="app-icon" src="assets/app-icon.png" alt="倒带三消">
+      <img class="app-icon" src="assets/app-icon.png" alt="倒带三消" onerror="this.style.visibility='hidden'">
       <h1 class="game-title">倒带三消</h1>
-      <div class="game-sub">拨回一刻 · 改写结局</div>
+      <div class="game-sub">REWIND MATCH</div>
     </div>
     <div class="login-card">
-      <div class="login-welcome">${mascot()}<div><h3>欢迎来到时砂王庭</h3><p>创建你的本机档案，和嘀嗒一起冒险</p></div></div>
-      <label class="field"><span class="field-ic">${I.user}</span><input id="loginName" maxlength="10" placeholder="给自己起个名字（默认：时之旅人）" value="${state.name === '时之旅人' ? '' : state.name.replace(/"/g, '&quot;')}" autocomplete="off"></label>
-      <label class="field"><span class="field-ic">${I.mail}</span><input placeholder="邮箱（选填，仅保存在本机）" inputmode="email" autocomplete="off"></label>
-      <button class="btn-gold" data-act="login"><span class="tri"></span>开启时间旅程</button>
-      <button class="link-btn" data-act="login">以旅人身份快速开始 →</button>
-      <div class="login-foot"><span>⌁ 离线畅玩</span>·<span>⛨ 进度仅保存在本机</span></div>
+      <div class="login-welcome">${mascotSVG()}<div><h3>欢迎来到时光王国</h3><p>45 关冒险 · 5 大章节 · 倒带改写你的时间线</p></div></div>
+      <label class="field"><span class="field-ic">${I.user}</span><input id="loginName" maxlength="16" placeholder="你的昵称（选填）" value="${esc(P.name)}" autocomplete="off"></label>
+      <label class="field"><span class="field-ic">${I.mail}</span><input id="loginEmail" maxlength="40" inputmode="email" placeholder="邮箱（选填，仅保存在本机）" value="${esc(P.email)}" autocomplete="off"></label>
+      <button class="btn-gold" data-act="login"><span>开始旅程</span><i class="tri"></i></button>
+      <div class="login-foot">🔒 无需联网 · 进度只保存在本机浏览器</div>
     </div>
-    <div class="login-tip">单机离线版 · 登录为本机档案，不连接服务器</div>
+    <div class="login-tip">原创程序化 BGM · 首次点击后自动响起，可在设置中分别开关</div>
   </section>`;
 }
+
 function renderHome() {
-  const aura = getAura(), best = Math.max(1800, getStats().best || 0);
+  const id = currentLevelId(), info = levelAt(id), ch = chapterOf(id), st = starsOf(id);
+  const cleared = clearedCount();
   return `<section class="screen home">
     ${topbar()}
-    <div class="hero-card"><img src="assets/palace.png" alt="第 2 章 · 暮色钟楼"></div>
+    <div class="hero-card">
+      <img src="assets/palace-clean.png" alt="时光王国">
+      <div class="hero-veil">
+        <span class="hero-tag">${esc(ch.short)} · ${esc(ch.name)}</span>
+        <b>时光王国</b>
+        <small>已通过 ${cleared} / ${LEVELS.length} 关 · ★ ${totalStars()} / ${MAX_STARS}</small>
+      </div>
+    </div>
     <div class="continue-card">
-      <div class="lvl-badge"><small>第</small><b>8</b><small>关</small></div>
-      <div class="continue-info"><span class="eyebrow">继续冒险</span><h2>星屑阶梯</h2><div class="continue-meta"><span class="stars">★★★</span><span>目标 ${fmt(aura.target)}</span></div></div>
-      <div class="rhythm-mini"><span>⚡ 智能节奏</span><b>${aura.mode}</b></div>
-      <button class="btn-gold continue-btn" data-act="continue"><span class="tri"></span>继续第 8 关</button>
+      <div class="lvl-badge"><small>第</small><b>${id}</b><small>关</small></div>
+      <div class="continue-info">
+        <div class="eyebrow">${cleared === 0 ? '从这里开始冒险' : (st ? `继续旅程 · 本关已获 ${st} 星` : '下一站等你挑战')}</div>
+        <h2>${esc(info.name)}</h2>
+        <div class="continue-meta">目标 ${fmt(info.target)} 分 · ${info.moves} 步 · 锁 ${info.lockCount} · 晶体 ${info.crystalCount}</div>
+      </div>
+      <div class="rhythm-mini"><b>${info.sand} 时砂</b><span>★★★</span></div>
+      <button class="btn-gold continue-btn" data-act="continue"><span>继续 · 第 ${id} 关</span>${I.ar}</button>
     </div>
     <div class="home-tiles">
-      <button class="tile teach" data-act="tutorial"><span class="tile-ic">${I.grad}</span><span><b>新手教学</b><small>30 秒跟嘀嗒学会倒带</small></span></button>
-      <button class="tile help" data-act="help"><span class="tile-ic">${I.sparkle}</span><span><b>玩法 &amp; 道具</b><small>机制、连招与操作说明</small></span></button>
+      <button class="tile teach" data-act="tutorial"><span class="tile-ic">${I.play}</span><div><b>新手教学</b><small>5 步学会特殊棋子与倒带</small></div></button>
+      <button class="tile help" data-act="help"><span class="tile-ic">${I.help}</span><div><b>玩法手册</b><small>特殊棋子 · 9 种组合技 · 目标</small></div></button>
     </div>
     ${tabbar('home')}
   </section>`;
 }
+
+function mapNodeHTML(l) {
+  const cur = currentLevelId(), ch = chapterOf(l.id), st = starsOf(l.id), lock = !unlocked(l.id), isCur = l.id === cur;
+  const cls = `map-node${ch.id % 2 === 0 ? ' right' : ''}${isCur ? ' current' : ''}${lock ? ' locked' : ''}${st > 0 && !isCur ? ' done' : ''}`;
+  return `<button class="${cls}" data-node="${l.id}" aria-label="第 ${l.id} 关 ${esc(l.name)}${lock ? ' 未解锁' : ''}">
+    <span class="node-circle"><b>${lock ? '🔒' : (st > 0 && !isCur ? '✓' : l.id)}</b><small>${st > 0 && !isCur ? '★'.repeat(st) : esc(ch.short)}</small>${isCur ? `<i class="check">${I.play}</i>` : ''}</span>
+    <span class="node-label">${esc(l.name)}</span>
+    ${isCur ? '<em class="cur-tag">当前挑战</em>' : `<span class="node-stars">${'★'.repeat(st)}${st < 3 ? `<span class="off">${'★'.repeat(3 - st)}</span>` : ''}</span>`}
+  </button>`;
+}
 function renderMap() {
+  const cur = currentLevelId();
+  const body = CHAPTERS.map(ch => {
+    const list = LEVELS.filter(l => l.id >= ch.from && l.id <= ch.to);
+    const starSum = list.reduce((s, l) => s + starsOf(l.id), 0);
+    const open = P.level >= ch.from;
+    return `<div class="chapter-banner" style="--c:${ch.color};--d:${ch.dark}">
+        <div class="cb-main"><small>${open ? `第 ${ch.from}–${ch.to} 关` : '尚未解锁'}</small><b>${esc(ch.short)} · ${esc(ch.name)}</b><span>${esc(ch.sub || '')}</span></div>
+        <div class="cb-stars">★ ${starSum} / ${list.length * 3}</div>
+      </div>${list.map(mapNodeHTML).join('')}`;
+  }).join('');
   return `<section class="screen map">
     <div class="map-head">
-      <div><h2>冒险地图</h2><p>每一关，都可以被改写</p></div>
-      <div class="pill coin">★ ${state.stars}</div>
-      <div class="pill coin"><span class="star-coin">★</span>${fmt(state.coins)}</div>
+      <div><h2>冒险地图</h2><p>已通过 ${clearedCount()} / ${LEVELS.length} 关 · 第 ${cur} 关 · ★ ${totalStars()} / ${MAX_STARS}</p></div>
+      <div class="pill coin"><span class="star-coin">★</span><b>${fmt(P.coins)}</b></div>
     </div>
-    <button class="tutorial-bar" data-act="tutorial">${mascot()}<div style="min-width:0"><b>序章 · 校准<em>已完成</em></b><small>跟嘀嗒学：交换消除 → 倒带 → 裂缝冻结 → 破锁</small></div><span class="go">${I.play}</span></button>
-    <div class="chapter-pill">第 2 章 · 暮色钟楼</div>
-    <div class="map-scroll"><div class="map-list">
-      ${NODES.map((n, i) => `<button class="map-node ${n.state === 'current' ? 'current' : ''} ${n.state === 'locked' ? 'locked' : ''} ${i % 2 ? 'right' : ''}" data-node="${n.id}">
-        <span class="node-circle"><b>${n.id}</b><small>关</small>${n.state === 'done' ? '<span class="check">✓</span>' : ''}</span>
-        <span class="node-label">${n.name}</span>
-        ${n.state === 'current' ? '<span class="cur-tag">当前进度</span>' : `<span class="node-stars">${[1, 2, 3].map(k => `<span class="${k <= n.stars ? '' : 'off'}">★</span>`).join('')}</span>`}
-      </button>`).join('')}
-    </div></div>
+    <button class="tutorial-bar" data-act="tutorial">${mascotSVG()}<div><b>新手教学<em>5 步</em></b><small>特殊棋子怎么生成 · 倒带怎么用 · 裂缝为何会冻结时间</small></div><span class="go">${I.ar}</span></button>
+    <div class="map-scroll" id="mapScroll"><div class="map-list">${body}</div></div>
     ${tabbar('map')}
   </section>`;
 }
+
+function switchRow(key, title, desc) {
+  const on = !!P[key];
+  return `<div class="set-row"><div><b>${title}</b><small>${desc}</small></div><button class="switch ${on ? 'on' : ''}" data-toggle="${key}" role="switch" aria-checked="${on}" aria-label="${title}"></button></div>`;
+}
 function renderProfile() {
-  const aura = getAura(), s = getStats();
-  const initial = (state.name || '时').slice(0, 1);
-  return `<section class="screen" style="padding-bottom:84px;overflow-y:auto;scrollbar-width:none">
-    <header class="topbar" style="margin-bottom:6px"><div class="who"><b style="font-size:27px;text-shadow:0 3px 0 rgba(30,40,120,.45)">我的</b><span>时光档案 · 仅保存在本机</span></div><div class="pill coin"><span class="star-coin">★</span>${fmt(state.coins)}</div></header>
-    <div class="login-card" style="margin-top:6px;padding:16px">
-      <div class="login-welcome" style="margin-bottom:10px"><div class="mini-avatar" style="width:62px;height:62px;font-size:27px">${initial}</div><div><h3 style="font-size:23px">${state.name}</h3><p>见习时间旅人 · 第 2 章进度</p></div><span style="margin-left:auto;color:#7b6cf0;font-size:22px">${I.sparkle}</span></div>
-      <div class="pg-stats" style="margin-bottom:2px">
-        <div class="stat"><b>${state.stars}</b><span>星章</span></div>
-        <div class="stat"><b>${s.games}</b><span>对局</span></div>
-        <div class="stat"><b>${s.wins}</b><span>胜利</span></div>
-        <div class="stat"><b>${s.best ? fmt(s.best) : '—'}</b><span>最高分</span></div>
+  const st = P.stats, winRate = st.games ? Math.round(st.wins / st.games * 100) : 0;
+  const pct = Math.min(100, Math.round(totalStars() / MAX_STARS * 100));
+  const rank = totalStars() >= MAX_STARS ? '时之领主' : pct >= 60 ? '时间掌控者' : pct >= 25 ? '时空旅人' : '见习旅人';
+  return `<section class="screen profile">
+    <header class="topbar">
+      <div class="mini-avatar">${mascotSVG()}</div>
+      <div class="who"><b>${esc(P.name || '时间旅人')}</b><span>时光档案 · 已通过 ${clearedCount()} / ${LEVELS.length} 关</span></div>
+      <div class="pill coin"><span class="star-coin">★</span><b>${fmt(P.coins)}</b></div>
+    </header>
+    <div class="login-card profile-card">
+      <div class="login-welcome">${mascotSVG()}<div><h3>${rank}</h3><p>“倒带不是后悔，而是把每一步走得更好。”</p></div></div>
+      <div class="pg-stats">
+        <div class="stat"><i>◎</i><b>${st.games}</b><span>对局次数</span></div>
+        <div class="stat"><i>★</i><b>${winRate}%</b><span>通关率</span></div>
+        <div class="stat"><i>◀◀</i><b>${st.rewinds}</b><span>倒带次数</span></div>
+        <div class="stat"><i>✦</i><b>${st.bestChain}</b><span>最高连锁</span></div>
       </div>
     </div>
-    <div class="aura-card" style="margin-top:11px">
-      <div class="aura-top"><span class="aura-ic">⚡</span><div><b>智能节奏 · ${aura.mode}</b><small>本机自适应难度（示意）</small></div><span class="pct">把握度 ${aura.skill}%</span></div>
-      <div class="aura-bar"><i style="width:${aura.skill}%"></i></div>
-      <p>${aura.desc}</p>
+    <div class="aura-card profile-aura">
+      <div class="aura-top"><span class="aura-ic">★</span><div><b>星光等级</b><small>已收集 ${totalStars()} / ${MAX_STARS} 颗星</small></div><span class="pct">${pct}%</span></div>
+      <div class="aura-bar"><i style="width:${pct}%"></i></div>
+      <p>历史最高分 ${fmt(st.bestScore)} · 最佳通关 ${st.bestStars || 0} 星${P.email ? ` · ${esc(P.email)}` : ''}</p>
     </div>
-    <div class="login-card" style="margin-top:0;padding:6px 16px">
-      <div class="set-row"><div><b>音效</b><small>合成音效 · 不需要下载资源</small></div><button class="switch ${state.sound ? 'on' : ''}" data-act="toggle-sound" aria-label="音效开关"></button></div>
-      <div class="set-row"><div><b>触感反馈</b><small>支持振动的设备上轻震</small></div><button class="switch ${state.haptic ? 'on' : ''}" data-act="toggle-haptic" aria-label="触感开关"></button></div>
-      <div class="set-row" style="border-bottom:0"><div><b>玩法 &amp; 道具</b><small>机制与操作说明</small></div><button class="btn-ghost" style="height:36px;padding:0 14px;font-size:12.5px" data-act="help">查看</button></div>
-      <div class="set-row" style="border-bottom:0"><div><b>重置本机进度</b><small>清空档案、AURA 与统计</small></div><button class="btn-ghost" style="height:36px;padding:0 14px;font-size:12.5px;color:#c24761" data-act="reset-progress">重置</button></div>
+    <div class="login-card profile-card profile-settings">
+      ${switchRow('music', '背景音乐', '首页与对局的原创程序化 BGM')}
+      ${switchRow('sound', '音效', '消除、连锁、道具与 UI 音效')}
+      ${switchRow('haptics', '触感反馈', '支持震动的设备上提供轻微震动')}
+      <div class="sheet-actions profile-actions">
+        <button class="btn-ghost" data-act="help">玩法手册</button>
+        <button class="btn-ghost" data-act="tutorial">新手教学</button>
+      </div>
+      <button class="link-btn danger" data-act="reset-progress">清除存档并重置进度</button>
     </div>
     ${tabbar('profile')}
   </section>`;
 }
 
-/* ---------- pregame ---------- */
+function difficultyOf(l) {
+  if (l.id <= 9) return l.id <= 3 ? '入门教学' : '启蒙';
+  if (l.id <= 18) return '轻松';
+  if (l.id <= 27) return '进阶';
+  if (l.id <= 36) return '挑战';
+  return '大师';
+}
 function renderPreGame(id) {
-  state.screen = 'pregame'; state.pendingLevel = id; syncSide();
-  const info = levelInfo(id), aura = getAura();
-  const toolCards = TOOL_DEFS.map(t => `<div class="pg-tool ${t.cls}"><span class="num">×1</span><span class="tk">${t.ic}</span><b>${t.name}</b><small>${t.desc}</small></div>`).join('');
-  app.innerHTML = `<div class="pregame">
-    <div class="pg-top"><button class="close-btn" data-act="close-pg" aria-label="返回">×</button><div class="pg-title"><small>第 ${String(id).padStart(2, '0')} 关 / 共 15 关</small><b>第 2 章 · 暮色钟楼</b></div><div class="pill coin"><span class="star-coin">★</span>${fmt(state.coins)}</div></div>
+  const l = levelAt(id), ch = chapterOf(id), st = starsOf(id);
+  const tip = l.desc || '滑动交换相邻宝石，连成三个同色即可消除。';
+  const aura = Math.round(st / 3 * 100);
+  return `<section class="screen pregame instant">
+    <div class="pg-top">
+      <button class="close-btn" data-act="close-pg" aria-label="返回">‹</button>
+      <div class="pg-title"><small>第 ${id} 关 / 共 ${LEVELS.length} 关 · ${difficultyOf(l)}</small><b>${esc(ch.short)} · ${esc(ch.name)}</b></div>
+      <div class="pill coin"><span class="star-coin">★</span><b>${fmt(P.coins)}</b></div>
+    </div>
     <div class="pg-sheet">
       <div class="pg-scroll">
-        <div class="pg-head"><div class="pg-badge"><small>第</small><b>${id}</b><small>关</small></div><div><h2>${info.name}</h2><p>${info.desc}</p></div></div>
+        <div class="pg-head">
+          <div class="pg-badge"><small>第 ${id} 关</small><b>${id}</b></div>
+          <div><h2>${esc(l.name)}</h2><p>${esc(ch.title || chapterTitle(ch))} · 难度 ${difficultyOf(l)}</p></div>
+        </div>
         <div class="pg-stats">
-          <div class="stat"><i>${I.trophy}</i><b>${fmt(info.target)}</b><span>目标分</span></div>
-          <div class="stat"><i>👣</i><b>${info.moves}</b><span>步数</span></div>
-          <div class="stat"><i>🔒</i><b>${info.timedLocks + 1}</b><span>时间锁</span></div>
-          <div class="stat"><i>⏳</i><b>3</b><span>初始时砂</span></div>
+          <div class="stat"><i>◎</i><b>${fmt(l.target)}</b><span>目标分</span></div>
+          <div class="stat"><i>⇄</i><b>${l.moves}</b><span>可用步数</span></div>
+          <div class="stat"><i>⧗</i><b>${l.lockCount}</b><span>时间锁</span></div>
+          <div class="stat"><i>◈</i><b>${l.crystalCount}</b><span>晶体</span></div>
         </div>
-        <div class="tip-strip"><i>⏳</i><span>四连 → <b>火箭</b> · 2×2 → <b>螺旋桨</b> · L/T → <b>TNT</b> · 五连 → <b>光球</b> · 生成特殊棋子补 1 时砂</span></div>
+        <div class="tip-strip"><i>✦</i><span>${esc(tip)}</span></div>
         <div class="aura-card">
-          <div class="aura-top"><span class="aura-ic">⚡</span><div><b>智能节奏 · ${aura.mode}</b><small>AURA 根据最近 5 局表现微调 · 示意</small></div><span class="pct">把握度 ${aura.skill}%</span></div>
-          <div class="aura-bar"><i style="width:${aura.skill}%"></i></div>
-          <p>${aura.desc}</p>
+          <div class="aura-top"><span class="aura-ic">★</span><div><b>本关星级</b><small>${st ? `已获 ${'★'.repeat(st)}${'☆'.repeat(3 - st)}` : '尚未通关，等你点亮'}</small></div><span class="pct">${aura}%</span></div>
+          <div class="aura-bar"><i style="width:${aura}%"></i></div>
+          <p>通关即 1 星；剩余步数 ≥ ${l.star2} 步得 2 星，≥ ${l.star3} 步得 3 星。结算同时检查目标分、时间锁与晶体。</p>
         </div>
-        <div class="pg-tools-label"><span>携带道具</span><small>每关各 1 次</small></div>
-        <div class="pg-tools">${toolCards}</div>
-        <div class="reward-strip">🎁 通关奖励 +136 金币 · 每颗星额外 +15</div>
+        <div class="pg-tools-label"><span>本关道具</span><small>不消耗时砂 · 每关次数有限</small></div>
+        <div class="pg-tools">
+          <div class="pg-tool t-s"><span class="num">×${l.tools.shuffle}</span><span class="tk">${I.shuffle}</span><b>洗牌</b><small>重排棋子<br>不耗步数</small></div>
+          <div class="pg-tool t-c"><span class="num">×${l.tools.col}</span><span class="tk">${I.col}</span><b>清列</b><small>清除整列<br>消耗 1 步</small></div>
+          <div class="pg-tool t-r"><span class="num">×${l.tools.row}</span><span class="tk">${I.row}</span><b>清行</b><small>清除整行<br>消耗 1 步</small></div>
+        </div>
+        <div class="reward-strip">💰 首通奖励：最高 ${STAR_BONUS * 3} 金币（每星 +${STAR_BONUS}） · 重复挑战按星数返还 ${REPLAY_REWARD(1)}–${REPLAY_REWARD(3)} 金币</div>
       </div>
-      <div class="pg-cta"><button class="btn-gold" data-act="start-level"><span class="tri"></span>开始挑战</button></div>
+      <div class="pg-cta"><button class="btn-gold" data-act="start-level"><span>开始挑战</span><i class="tri"></i></button></div>
+    </div>
+  </section>`;
+}
+
+/* ---------- 弹层内容 ---------- */
+function helpHTML() {
+  const secs = [
+    ['交换与消除', '滑动或点选相邻宝石完成交换，横竖连成 3 个及以上同色宝石即可消除。每次有效交换消耗 1 步；没有可消除的交换会轻微抖动并扣回。'],
+    ['倒带 · 核心玩法', '点「倒带」消耗 1 枚时砂回到上一步：棋盘、分数、步数与晶体全部还原。倒带本身不消耗步数，但冻结期间与结算后不能倒带。'],
+    ['时间裂缝', '倒带会在退回的棋子上留下裂缝；连续倒带次数越多一次新增的裂缝越多（最多 3 枚）。连倒后暂停一回合，连锁计数会重新开始。'],
+    ['冻结时间', '消除带裂缝的宝石后，时间冻结 3 秒：期间任意交换相邻宝石都不消耗步数、不推进倒计时锁，但无法倒带、无法使用道具，也不能主动引爆特殊棋子或触发组合技（普通三消自然连锁仍会引爆）。冻结期间每再消除一波裂缝宝石，就再叠加 3 秒；冻结结束时统一判定胜负。'],
+    ['时间锁 · 路障', '锁块占格且不能交换。消除它上下左右的棋子各震裂 1 点；被火箭、TNT、螺旋桨、光球或塌缩直接命中一次造成 2 点伤害。1 级锁需 2 点、2 级锁需 4 点伤害才会破碎。'],
+    ['倒计时锁', '带红环与数字的锁每完成一次有效交换倒计时 −1，归零后化为带裂缝的普通宝石，消除它同样能触发时间冻结。'],
+    ['特殊棋子 · 生成', '四连直线 → 火箭（横向四连清整行，竖向四连清整列）；L/T 形交叉 → TNT（炸 5×5）；2×2 方块 → 螺旋桨（飞向相邻目标炸 3×3，优先时间锁附近的棋子）；五连直线 → 光球。每生成一枚特殊棋子补 1 枚时砂（上限 9）。'],
+    ['引爆与互换', '再点一次特殊棋子即可原地引爆（消耗 1 步）；把特殊棋子拖到相邻特殊棋子上触发组合技（消耗 1 步并额外补 1 枚时砂）；光球与普通宝石交换会清除该颜色全部普通宝石（消耗 1 步，额外 +80 组合奖励）。冻结期间以上主动操作都会被拦截，只能进行普通交换。'],
+    ['9 种组合技', '① 光球+光球 → 时空奇点：清空全盘；② 光球+特殊棋子 → 光球共鸣：把最多的颜色变成该特殊棋子并连锁引爆；③ 火箭+火箭 → 十字爆破；④ TNT+TNT → 双重震爆；⑤ 螺旋桨+螺旋桨 → 双旋风暴；⑥ 火箭+TNT → 轨道轰炸；⑦ 螺旋桨+火箭 → 搭载火箭·十字风暴；⑧ 螺旋桨+TNT → 搭载 TNT·轰炸风暴；⑨ 光球+普通宝石 → 光能汲取：清除该颜色全部普通宝石（+80 分）。'],
+    ['目标与星级', '每关需同时完成三件事：达到目标分、震碎全部时间锁、收集全部晶体。通关即得 1 星；剩余步数 ≥ 2 星阈值得 2 星，≥ 3 星阈值得 3 星。结算面板会逐项核对目标。'],
+    ['时砂 · 倒带资源', '时砂是倒带的本钱：生成特殊棋子 +1，每收集 1 颗晶体额外 +1（上限 9）；倒带一次消耗 1。时砂不足或没有上一步时无法倒带。'],
+    ['道具', '洗牌：重排全部棋子，不消耗步数；清列 / 清行：点选一列或一行整列清除，消耗 1 步。每个道具每关次数有限，用完后按钮变灰。'],
+    ['晶体目标', '蓝白晶体镶在棋盘格上，消除它所在位置的宝石（含爆破、清列、清行覆盖）即可收集，每颗额外 +60 分并补充 1 枚时砂。全部收集才能通关。'],
+    ['声音与进度', '原创 BGM 在首次点击 / 按键后启动：首页与地图是柔和的主题曲，对局切换为更轻快的节奏。音乐、音效、触感可在「我的」或暂停面板分别开关并自动保存；关卡进度、金币与最高纪录保存在本机。'],
+  ];
+  return `<button class="sheet-x" data-overlay-close aria-label="关闭">×</button>
+    <div class="sheet"><div class="kicker">PLAYBOOK</div><h2>玩法手册</h2><p class="sub">从交换到倒带，从特殊棋子到 9 种组合技，一页看懂《倒带三消》。</p>
+    ${secs.map(([t, d], k) => `<div class="info-sec"><span class="info-num">${k + 1}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('')}
+    <div class="sheet-actions"><button class="btn-gold" data-overlay-close><span>知道了</span></button></div></div>`;
+}
+
+function tutorialHTML() {
+  const steps = [
+    ['滑动交换，三个同色消除', '按住一颗宝石拖到相邻格（或先点它再点相邻格）。横竖三连即可消除并得分，每次有效交换消耗 1 步。'],
+    ['特殊棋子 · 四连与 2×2', '横向四连生成清整行的火箭，纵向四连生成清整列的火箭；2×2 生成追踪目标的螺旋桨；L/T 交叉生成 5×5 的 TNT；五连生成光球。生成特殊棋子会补 1 枚时砂。'],
+    ['倒带是资源，不是撤销键', '时砂就是你的“时间预算”：倒带一次消耗 1 枚，把棋盘、分数、步数、晶体一起退回上一步。特殊棋子生成与收集晶体会补充时砂，每关时砂有限，所以要想清楚再倒带。'],
+    ['裂缝会让时间冻结', '倒带会在退回的宝石上留下裂缝。消除带裂缝的宝石 → 时间冻结 3 秒：这段时间交换不耗步数、倒计时锁也停摆。冻结中不能倒带，但继续消除裂缝可叠加冻结时长——这就是冲高分与三星的关键连招。'],
+    ['引爆、组合技与目标', '再点一次特殊棋子可直接引爆；把两枚特殊棋子拖到一起可触发专属组合技（如火箭+火箭的十字爆破、双光球的时空奇点）。每关必须同时完成：目标分、震碎全部时间锁、收集全部晶体。'],
+  ];
+  return `<button class="sheet-x" data-overlay-close aria-label="关闭">×</button>
+    <div class="sheet tutorial-sheet"><div class="kicker">HOW TO PLAY</div><h2>新手教学</h2><p class="sub">跟着嘀嗒用 5 步掌握《倒带三消》的时间玩法。</p>
+    ${steps.map(([t, d], k) => `<div class="info-sec"><span class="info-num">${k + 1}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('')}
+    <div class="coach">${mascotSVG()}<div><b>嘀嗒的提醒</b><p>遇到时间锁别硬碰——在它旁边消除，或用火箭 / TNT / 螺旋桨的范围伤害一次打掉 2 点耐久。</p></div></div>
+    <div class="sheet-actions"><button class="btn-ghost" data-overlay-close>稍后再看</button><button class="btn-gold" data-act="tutorial-go"><span>去冒险</span><i class="tri"></i></button></div></div>`;
+}
+
+function settingsHTML() {
+  return `<button class="sheet-x" data-overlay-close aria-label="关闭">×</button>
+    <div class="sheet"><div class="kicker">SETTINGS</div><h2>声音与设置</h2><p class="sub">音乐与音效独立开关，修改立即生效并自动保存到本机。</p>
+      ${switchRow('music', '背景音乐', '原创程序化 WebAudio BGM：首页主题与对局氛围自动切换')}
+      ${switchRow('sound', '音效', '交换、连锁升调消除、特殊棋子、道具、胜负与 UI 音效')}
+      ${switchRow('haptics', '触感反馈', '支持的移动设备上提供轻微震动')}
+      <div class="coach">${mascotSVG()}<div><b>嘀嗒的小贴士</b><p>浏览器不允许网页自动播放声音，所以 BGM 会在你第一次点击或按键后才响起；之后每次进入游戏都会按你的开关设置播放。</p></div></div>
+      <div class="sheet-actions"><button class="btn-gold" data-overlay-close><span>完成</span></button></div>
+    </div>`;
+}
+
+function pauseHTML() {
+  const id = (G && G.levelId) || currentLevelId(), l = levelAt(id);
+  return `<button class="sheet-x" data-overlay-close aria-label="继续游戏">×</button>
+    <div class="sheet"><div class="kicker">PAUSED</div><h2>暂停一下</h2><p class="sub">第 ${id} 关 · ${esc(l.name)} — 倒带的每一次选择，都算数。</p>
+      ${switchRow('music', '背景音乐', '原创程序化 BGM，可随时开关')}
+      ${switchRow('sound', '音效', '消除、道具与 UI 音效')}
+      ${switchRow('haptics', '触感反馈', '轻微震动反馈')}
+      <div class="sheet-actions"><button class="btn-ghost" data-act="replay">重新开始</button><button class="btn-gold" data-act="resume"><span>继续挑战</span><i class="tri"></i></button></div>
+      <div class="sheet-actions"><button class="btn-ghost" data-act="to-map">回到地图</button></div>
+      <div class="result-tip">提示：暂停时计时与冻结时间都会停住；按 Esc 或点右上角 × 也可继续。</div>
+    </div>`;
+}
+
+/* ================================================================
+ *  对局引擎
+ * ================================================================ */
+const FREEZE_MS = 3000;      // 每裂开一次，时间冻结 3 秒（可叠加）
+const REWIND_SAND_TIP = '每关时砂有限：生成特殊棋子 / 收集晶体可补充';
+const SP_COLOR = { rocket: '#ff8a5c', tnt: '#ffb020', propeller: '#4fb7ff', light: '#b388ff' };
+
+let G = null;                 // 当前对局；shape 由 levels.js 的 applyWave 决定
+
+const idxAt = (r, c) => r * 8 + c;
+const inside = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+const adjacent = (a, b) => (Math.abs(a - b) === 1 && Math.floor(a / 8) === Math.floor(b / 8)) || Math.abs(a - b) === 8;
+const locksLeft = () => (G ? G.cells.reduce((n, c) => n + (c && c.lockHP > 0 ? 1 : 0), 0) : 0);
+const isFrozen = () => !!(G && G.frozenUntil && now() < G.frozenUntil);
+const freezeLeft = () => (G && G.frozenUntil ? Math.max(0, G.frozenUntil - now()) : 0);
+const GEM_COLOR = ['#ffb01f', '#ff4f8a', '#35c97a', '#3f9bff', '#9a6bff', '#22c4d6'];
+
+/* ---------- 棋盘渲染 ---------- */
+function cellInner(c) {
+  if (!c) return '';
+  let h = '';
+  if (c.lockHP > 0) {
+    h += `<svg class="lock-svg" viewBox="0 0 100 100"><use href="#ic-lock"/></svg>`;
+    if (c.lockTimer > 0) h += `<span class="lock-num">${c.lockTimer}</span>`;
+    h += `<span class="lock-hp">${'<i></i>'.repeat(c.lockHP)}</span>`;
+    return h;
+  }
+  if (c.special) h += `<span class="sp-aura"></span><span class="gem special-piece sp-${c.special}${c.special === 'rocket' && c.dir === 'v' ? ' vert' : ''}">${specialSVG(c.special)}</span>`;
+  else h += `<span class="gem"><svg viewBox="0 0 100 100"><use href="#gem-${c.type}"/></svg></span>`;
+  if (c.cracked) h += `<span class="crack"><i></i><i></i><i></i></span>`;
+  return h;
+}
+function renderBoard(opts = {}) {
+  const board = $('#board'); if (!board || !G) return;
+  const drop = !!opts.drop;
+  board.innerHTML = G.cells.map((c, i) => {
+    const r = Math.floor(i / 8);
+    let cls = 'cell';
+    if (!c) cls += ' empty';
+    else {
+      if (c.lockHP > 0) cls += ' locked' + (c.lockTimer > 0 ? ' timed' : '');
+      if (c.special && c.lockHP <= 0) cls += ' has-special sp-' + c.special;
+      if (c.cracked) cls += ' has-crack';
+    }
+    if (i === G.selected) cls += ' selected';
+    if (drop) cls += ' drop';
+    const d = drop ? (r + ((i * 7) % 8) * 0.35) : 0;
+    return `<div class="${cls}" data-i="${i}" style="--d:${d.toFixed(2)}">${cellInner(c)}</div>`;
+  }).join('');
+  const mode = G.toolMode || '';
+  board.classList.toggle('tool-mode', !!mode);
+  board.dataset.tool = mode;
+}
+function shakeCell(i) {
+  const board = $('#board'); if (!board || !board.children[i]) return;
+  const el = board.children[i];
+  el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  setTimeout(() => el && el.classList.remove('shake'), 300);
+}
+function floatAt(i, text, big = false) {
+  const fx = $('#fx'); if (!fx || i == null) return;
+  const r = Math.floor(i / 8), c = i % 8;
+  const el = document.createElement('div');
+  el.className = 'float-txt' + (big ? ' big' : '');
+  el.textContent = text;
+  el.style.left = ((c + 0.5) * 12.5) + '%';
+  el.style.top = ((r + 0.32) * 12.5) + '%';
+  fx.appendChild(el);
+  setTimeout(() => el.remove(), 1100);
+}
+
+/* 清除位置上的彩色火花 */
+function emitSparks(list, chain) {
+  const fx = $('#fx'); if (!fx) return;
+  const seen = new Set();
+  list.forEach(i => {
+    if (i == null || seen.has(i)) return; seen.add(i);
+    const c = G && G.cells[i]; if (!c) return;
+    const col = c.lockHP > 0 ? '#ffd97a' : (c.special ? SP_COLOR[c.special] : GEM_COLOR[c.type]);
+    const r = Math.floor(i / 8), cc = i % 8;
+    const n = Math.min(7, 3 + (chain || 1));
+    for (let k = 0; k < n; k++) {
+      const ang = Math.random() * Math.PI * 2, dist = 10 + Math.random() * 22;
+      const el = document.createElement('i');
+      el.className = 'spark';
+      el.style.left = ((cc + 0.5) * 12.5) + '%';
+      el.style.top = ((r + 0.5) * 12.5) + '%';
+      el.style.background = col;
+      el.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+      el.style.setProperty('--dy', (Math.sin(ang) * dist).toFixed(1) + 'px');
+      el.style.width = el.style.height = (4 + Math.random() * 5).toFixed(1) + 'px';
+      fx.appendChild(el);
+      setTimeout(() => el.remove(), 720);
+    }
+  });
+}
+
+/* ---------- 输入：点击 / 滑动 ---------- */
+let dragState = null;
+function clearToolHover() {
+  const board = $('#board'); if (!board) return;
+  for (const el of board.children) el.classList.remove('tool-hover', 'tool-pick');
+}
+function highlightToolCells(i) {
+  const board = $('#board'); if (!board || !G || !G.toolMode || !G.cells[i]) return;
+  const r = Math.floor(i / 8), c = i % 8;
+  for (let k = 0; k < 64; k++) {
+    const el = board.children[k]; if (!el) continue;
+    const kr = Math.floor(k / 8), kc = k % 8;
+    const on = G.toolMode === 'row' ? kr === r : kc === c;
+    el.classList.toggle('tool-hover', on);
+    el.classList.toggle('tool-pick', k === i);
+  }
+}
+function attachBoard() {
+  const board = $('#board'); if (!board) return;
+  board.onpointerdown = e => {
+    if (!G || G.busy || G.ended || G.paused || G.rewinding || state.overlay) return;
+    const cell = e.target.closest && e.target.closest('.cell'); if (!cell) return;
+    const i = parseInt(cell.dataset.i, 10);
+    if (!(i >= 0 && i < 64)) return;
+    if (G.toolMode) { e.preventDefault(); executeLineTool(i); return; }
+    const c = G.cells[i];
+    if (!c || c.lockHP > 0) {
+      dragState = null;
+      shakeCell(i); sfx('bad');
+      gameToast(c && c.lockHP > 0 ? '时间锁无法交换 · 在它旁边消除或用爆破震碎' : '这里没有棋子');
+      return;
+    }
+    dragState = { i, x: e.clientX, y: e.clientY, moved: false };
+    try { board.setPointerCapture && board.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  };
+  board.onpointermove = e => {
+    if (G && G.toolMode && !G.busy && !G.ended) {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const target = el && el.closest ? el.closest('.cell') : null;
+      if (target && target.dataset.i != null) highlightToolCells(parseInt(target.dataset.i, 10));
+    }
+    if (!dragState) return;
+    const dx = e.clientX - dragState.x, dy = e.clientY - dragState.y;
+    if (!dragState.moved && Math.hypot(dx, dy) > 12) {
+      dragState.moved = true;
+      const di = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : -1) : (dy > 0 ? 8 : -8);
+      const a = dragState.i, b = a + di;
+      const ok = Math.abs(di) === 1 ? Math.floor(a / 8) === Math.floor(b / 8) : (b >= 0 && b < 64);
+      dragState = null;
+      if (!ok || !G || G.busy || G.ended || G.paused) return;
+      const cb = G.cells[b];
+      if (!cb || cb.lockHP > 0) {
+        shakeCell(a); sfx('bad');
+        gameToast('时间锁挡路，换个方向试试');
+        return;
+      }
+      G.selected = null;
+      attemptSwap(a, b);
+    }
+  };
+  const finish = e => {
+    const d = dragState; dragState = null;
+    if (!d || d.moved || e.type === 'pointercancel') return;
+    handleTap(d.i);
+  };
+  board.onpointerup = finish;
+  board.onpointercancel = finish;
+  board.onpointerleave = e => { if (!dragState && G && G.toolMode) clearToolHover(); };
+}
+function handleTap(i) {
+  if (!G || G.busy || G.ended || G.paused || G.rewinding || state.overlay) return;
+  if (G.toolMode) { executeLineTool(i); return; }
+  const c = G.cells[i]; if (!c) return;
+  if (c.lockHP > 0) { shakeCell(i); sfx('bad'); gameToast('时间锁无法交换 · 在它旁边消除或用爆破震碎'); return; }
+  if (G.selected == null) { G.selected = i; renderBoard(); sfx('swap'); return; }
+  if (G.selected === i) {
+    if (c.special) { G.selected = null; renderBoard(); detonateAt(i); }
+    else { G.selected = null; renderBoard(); sfx('close'); }
+    return;
+  }
+  const a = G.selected, b = i;
+  if (adjacent(a, b)) { G.selected = null; attemptSwap(a, b); }
+  else { G.selected = i; renderBoard(); sfx('swap'); }
+}
+
+/* ---------- 特效 ---------- */
+function cellRect(i) {
+  const fx = $('#fx'), board = $('#board');
+  if (!fx || !board || !board.children[i]) return null;
+  const f = fx.getBoundingClientRect(), r = board.children[i].getBoundingClientRect();
+  const s = fx.offsetWidth ? f.width / fx.offsetWidth : 1;
+  return { x: (r.left - f.left) / s, y: (r.top - f.top) / s, w: r.width / s, h: r.height / s, cx: (r.left - f.left + r.width / 2) / s, cy: (r.top - f.top + r.height / 2) / s };
+}
+function fxBeam(idx, dir) {
+  const fx = $('#fx'), board = $('#board'); if (!fx || !board) return;
+  const f = fx.getBoundingClientRect(), b = board.getBoundingClientRect();
+  const s = fx.offsetWidth ? f.width / fx.offsetWidth : 1;
+  const bx = (b.left - f.left) / s, by = (b.top - f.top) / s, bw = b.width / s, bh = b.height / s;
+  const cr = cellRect(idx); if (!cr) return;
+  const el = document.createElement('div'); el.className = 'fx-beam ' + (dir === 'v' ? 'v' : 'h');
+  if (dir === 'v') { el.style.left = (cr.cx - 6) + 'px'; el.style.top = (by + 4) + 'px'; el.style.width = '12px'; el.style.height = (bh - 8) + 'px'; }
+  else { el.style.left = (bx + 4) + 'px'; el.style.top = (cr.cy - 6) + 'px'; el.style.width = (bw - 8) + 'px'; el.style.height = '12px'; }
+  fx.appendChild(el); setTimeout(() => el.remove(), 640);
+}
+function fxBurst(idx, kind = 'tnt') {
+  const fx = $('#fx'); const cr = cellRect(idx); if (!fx || !cr) return;
+  const size = cr.w * (kind === 'whirl' ? 2.1 : 2.9);
+  const el = document.createElement('div'); el.className = 'fx-boom' + (kind === 'whirl' ? ' whirl' : '');
+  el.style.left = (cr.cx - size / 2) + 'px'; el.style.top = (cr.cy - size / 2) + 'px';
+  el.style.width = size + 'px'; el.style.height = size + 'px';
+  fx.appendChild(el); setTimeout(() => el.remove(), 680);
+}
+function fxLightFx(idx) {
+  const fx = $('#fx'); const cr = cellRect(idx); if (!fx || !cr) return;
+  const size = cr.w * 2.5;
+  const el = document.createElement('div'); el.className = 'fx-light';
+  el.style.left = (cr.cx - size / 2) + 'px'; el.style.top = (cr.cy - size / 2) + 'px';
+  el.style.width = size + 'px'; el.style.height = size + 'px';
+  fx.appendChild(el); setTimeout(() => el.remove(), 780);
+}
+function fxFly(from, to) {
+  const fx = $('#fx'); if (!fx || from == null) return;
+  const a = cellRect(from), b = cellRect(to == null ? from : to); if (!a || !b) return;
+  const el = document.createElement('div'); el.className = 'fx-fly';
+  el.innerHTML = specialSVG('propeller');
+  el.style.left = (a.cx - 21) + 'px'; el.style.top = (a.cy - 21) + 'px';
+  fx.appendChild(el);
+  const dx = b.cx - a.cx, dy = b.cy - a.cy;
+  try {
+    el.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) rotate(560deg)`, opacity: .92 }], { duration: 320, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+  } catch (err) { el.style.transform = `translate(${dx}px,${dy}px)`; }
+  setTimeout(() => el.remove(), 360);
+}
+function fxFlash() {
+  const fx = $('#fx'); if (!fx) return;
+  const el = document.createElement('div'); el.className = 'fx-flash';
+  fx.appendChild(el); setTimeout(() => el.remove(), 520);
+}
+
+/* ---------- 时间冻结 ---------- */
+function triggerFreeze(ms = FREEZE_MS, withBanner = true) {
+  if (!G || G.ended) return;
+  const base = (G.frozenUntil && G.frozenUntil > now()) ? G.frozenUntil : now();
+  G.frozenUntil = base + ms;
+  G.stats.freezes = (G.stats.freezes || 0) + 1;
+  sfx('freeze'); buzz(24);
+  if (withBanner) banner('时间冻结', '交换不耗步 · 倒计时锁停摆 · 消除裂缝可延时', 'freeze', 1500);
+}
+
+/* ---------- 一波消除的播放与结算 ---------- */
+async function runWave(info, res, chain, label = null) {
+  if (!G || !info) return null;
+  const board = $('#board');
+  const { toClear, activated, effects, lockDamage } = res;
+  const removable = [...toClear].filter(i => G.cells[i] && G.cells[i].lockHP <= 0);
+  const cracked = removable.filter(i => G.cells[i].cracked);
+  const crystalsIn = removable.filter(i => G.crystalMask.has(i));
+  const willBreak = []; let willHurt = false;
+  lockDamage.forEach((dmg, j) => { const lc = G.cells[j]; if (lc && lc.lockHP > 0) { if (lc.lockHP - dmg <= 0) willBreak.push(j); else willHurt = true; } });
+
+  /* 播放画面特效（在数据变化之前） */
+  if (board) removable.forEach(i => { const el = board.children[i]; if (el && el.firstChild && G.cells[i].special) el.classList.add('pop'); });
+  const kinds = [];
+  effects.forEach((e, k) => {
+    const delay = Math.min(360, k * 45);
+    if (e.kind === 'rocket') { fxBeam(e.idx, e.dir); kinds.push('rocket'); }
+    else if (e.kind === 'tnt') { setTimeout(() => fxBurst(e.idx, 'tnt'), delay); kinds.push('tnt'); }
+    else if (e.kind === 'light') { setTimeout(() => { fxLightFx(e.idx); fxFlash(); }, delay); kinds.push('light'); }
+    else if (e.kind === 'propeller') {
+      fxFly(e.idx, e.target); kinds.push('propeller');
+      if (e.target != null) setTimeout(() => fxBurst(e.target, 'whirl'), 300);
+    }
+  });
+  const uniqKinds = [...new Set(kinds)];
+  uniqKinds.forEach((k, i) => setTimeout(() => sfx(k), i * 70));
+  if (label && label.cls === 'combo') { sfx('combo', { level: /光球|奇点/.test(label.title) ? 3 : 2 }); buzz(34); }
+  else if (effects.length) buzz(16);
+  emitSparks(removable.concat(effects.filter(e => e.kind === 'propeller' && e.target != null).map(e => e.target)), chain);
+  if (removable.length) sfx('match', { chain });
+  if (crystalsIn.length) setTimeout(() => sfx('crystal'), 90);
+  if (willBreak.length) setTimeout(() => sfx('lock'), 140); else if (willHurt) setTimeout(() => sfx('lockHit'), 120);
+
+  /* 应用结算（计分/破锁/晶体/生成特殊棋子/重力补位） */
+  const out = C.applyWave(G, info, res, chain, label, rnd);
+  // 两颗特殊棋子组合/光球吞噬普通宝石时，额外回复 1 枚时砂（与关卡数值模拟一致）
+  if (label && label.cls === 'combo') { G.sand = Math.min(9, G.sand + 1); out.sandGain = (out.sandGain || 0) + 1; }
+  if (out.crystalsHit.length) {
+    G.sand = Math.min(9, G.sand + out.crystalsHit.length);
+    G.stats.crystals = (G.stats.crystals || 0) + out.crystalsHit.length;
+  }
+
+  /* 浮字 */
+  const anchor = removable[0] ?? effects[0]?.idx ?? out.spawns[0]?.idx ?? 0;
+  if (out.gain > 0) floatAt(anchor, '+' + fmt(out.gain), out.gain >= 320 || chain > 1);
+  out.brokenAt.forEach(j => floatAt(j, '破锁 +80', true));
+  if (willHurt) lockDamage.forEach((dmg, j) => { const lc = G.cells[j]; if (lc && lc.lockHP > 0) floatAt(j, '锁 −' + Math.min(2, dmg)); });
+  if (out.crystalsHit.length) floatAt(out.crystalsHit[0], `晶体 +${out.crystalsHit.length} 时砂`, true);
+  out.spawns.forEach(sp => { if (sp.idx !== anchor) floatAt(sp.idx, '时砂 +1'); });
+
+  /* 横幅（优先级：组合技 > 生成特殊棋子 > 时间冻结 > 破锁 > 连锁） */
+  if (label && label.title) {
+    banner(esc(label.title), esc(label.sub || '') + (label.bonus ? ` · 组合奖励 +${label.bonus}` : ''), 'combo', 1500);
+  } else if (out.spawns.length) {
+    const names = [...new Set(out.spawns.map(s => SPECIAL_LABEL[s.special] || '特殊棋子'))].join(' + ');
+    banner(names + '就绪', `再点一次引爆 · 拖到相邻特殊棋子触发组合技 · 时砂 +${out.sandGain}`, 'gold', 1350);
+    sfx('propsBurst');
+  } else if (cracked.length) {
+    banner('时间冻结', '交换不耗步 · 倒计时锁停摆 · 消除裂缝可叠加时长', 'freeze', 1500);
+  } else if (out.broken) {
+    banner('时间锁破碎', `+${out.broken * 80} 分 · 剩余 ${locksLeft()} 把`, 'gold', 1100);
+  } else if (chain >= 2) {
+    banner('连锁消除', `好运连连 ×${chain}`, 'pink', 1000);
+  }
+
+  if (cracked.length) triggerFreeze(FREEZE_MS, false);
+  G.chain = chain;
+  G.stats.maxChain = Math.max(G.stats.maxChain || 1, chain);
+
+  renderBoard({ drop: true });
+  syncHUD();
+  updateHint();
+  await wait(cracked.length ? 340 : 300);
+  return out;
+}
+
+/* ---------- 回合收尾 / 结束判定 ---------- */
+async function afterTurn(wasFrozen) {
+  if (!G || G.ended) return;
+  G.busy = true;
+  if (!wasFrozen) {
+    const expired = C.tickTimedLocks(G);
+    if (expired.length) {
+      sfx('freeze'); buzz(14);
+      gameToast('倒计时锁到期 · 化为带裂缝的宝石（消除可冻结时间）');
+      renderBoard(); syncHUD(); updateHint();
+    }
+  }
+  await wait(60);
+  if (!G || G.ended) return;
+  await checkTurnEnd();
+  if (G && !G.ended) { G.busy = false; updateHint(); syncHUD(); }
+}
+async function checkTurnEnd() {
+  if (!G || G.ended) return;
+  const scoreOK = G.score >= G.level.target, locksOK = locksLeft() === 0, crystalsOK = G.crystalMask.size === 0;
+  if (scoreOK && locksOK && crystalsOK) { endGame(true); return; }
+  if (isFrozen()) return;
+  if (G.movesLeft <= 0) { endGame(false); return; }
+  if (!C.hasMove(G.cells)) {
+    G.busy = true;
+    banner('没有可行交换', '时间沙漏自动洗牌，不消耗步数', 'freeze', 1100);
+    sfx('boosterShuffle');
+    await wait(600);
+    if (!G || G.ended) return;
+    shuffleCells();
+    renderBoard({ drop: true }); syncHUD();
+    await wait(280);
+    if (G && !G.ended) G.busy = false;
+  }
+}
+
+/* ---------- 交换 ---------- */
+function snapshot() {
+  return { cells: G.cells.map(c => (c ? { ...c } : null)), score: G.score, movesLeft: G.movesLeft, crystalMask: new Set(G.crystalMask), sand: G.sand };
+}
+function cascadeLoop() {
+  // 返回 Promise：反复消除直到无自动匹配
+  return (async () => {
+    let chain = 1;
+    while (G && !G.ended) {
+      const next = C.analyze(G.cells, null);
+      if (!next || !next.clearSet.size) break;
+      chain++;
+      const r2 = C.expandBlast(G, next.clearSet, {}, rnd);
+      await runWave(next, r2, chain, null);
+    }
+  })();
+}
+async function attemptSwap(a, b) {
+  if (!G || G.busy || G.ended || G.paused) return;
+  const ca = G.cells[a], cb = G.cells[b];
+  if (!ca || !cb || ca.lockHP > 0 || cb.lockHP > 0) return;
+  const frozen = isFrozen();
+  G.busy = true; G.selected = null; dragState = null;
+  const twoSpecial = !!(ca.special && cb.special);
+  const lightNormal = !twoSpecial && ((ca.special === 'light' && !cb.special) || (cb.special === 'light' && !ca.special));
+
+  if (twoSpecial || lightNormal) {
+    if (frozen) {
+      G.busy = false; sfx('bad');
+      gameToast('时间冻结中，无法主动引爆或使用组合技');
+      return;
+    }
+    const pre = snapshot();
+    [G.cells[a], G.cells[b]] = [G.cells[b], G.cells[a]];
+    renderBoard(); sfx('swap');
+    await wait(120);
+    if (!G || G.ended) { if (G) G.busy = false; return; }
+    G.snap = pre; G.rewindChain = 0;
+    G.movesLeft = Math.max(0, G.movesLeft - 1);
+    syncHUD();
+    let info, res, label = null;
+    if (twoSpecial) {
+      const plan = C.comboPlan(G, a, b, rnd);
+      label = { title: plan.title, sub: plan.sub, bonus: plan.bonus, cls: 'combo' };
+      info = { clearSet: new Set(plan.seeds), specials: [], collapse: new Set(), spawn: null };
+      res = C.expandBlast(G, plan.seeds, plan.opts, rnd);
+    } else {
+      // 光球 + 普通棋子：光球留在交换后的位置，清除与它交换的那枚宝石的同色棋子
+      const lightIdx = ca.special === 'light' ? b : a;
+      const normalColor = ca.special === 'light' ? cb.type : ca.type;
+      const infoLight = { clearSet: new Set([lightIdx]), specials: [], collapse: new Set(), spawn: null };
+      info = infoLight;
+      res = C.expandBlast(G, [lightIdx], { lightColor: normalColor }, rnd);
+      label = { title: null, sub: null, bonus: 80, cls: 'lightord' };
+    }
+    await runWave(info, res, 1, label);
+    if (!G || G.ended) return;
+    await cascadeLoop();
+    if (!G || G.ended) return;
+    await afterTurn(false);
+    return;
+  }
+
+  const pre = snapshot();
+  [G.cells[a], G.cells[b]] = [G.cells[b], G.cells[a]];
+  renderBoard();
+  const info = C.analyze(G.cells, b);
+  if (!info || !info.clearSet.size) {
+    [G.cells[a], G.cells[b]] = [G.cells[b], G.cells[a]];
+    renderBoard(); shakeCell(a); shakeCell(b);
+    G.busy = false; sfx('bad'); buzz(10);
+    gameToast('这样交换无法消除 · 换个方向试试');
+    return;
+  }
+  G.snap = pre; G.rewindChain = 0;
+  sfx('swap');
+  await wait(140);
+  if (!G || G.ended) { if (G) G.busy = false; return; }
+  if (!frozen) G.movesLeft = Math.max(0, G.movesLeft - 1);
+  syncHUD();
+  const res = C.expandBlast(G, info.clearSet, {}, rnd);
+  await runWave(info, res, 1, null);
+  if (!G || G.ended) return;
+  await cascadeLoop();
+  if (!G || G.ended) return;
+  await afterTurn(frozen);
+}
+
+/* ---------- 原地引爆特殊棋子 ---------- */
+async function detonateAt(i) {
+  if (!G || G.busy || G.ended || G.paused) return;
+  if (isFrozen()) { sfx('bad'); gameToast('时间冻结中，无法主动引爆或使用组合技'); return; }
+  const c = G.cells[i]; if (!c || c.lockHP > 0 || !c.special) return;
+  G.busy = true; G.selected = null;
+  const pre = snapshot();
+  G.snap = pre; G.rewindChain = 0;
+  G.movesLeft = Math.max(0, G.movesLeft - 1);
+  syncHUD(); sfx('swap');
+  const info = { clearSet: new Set([i]), specials: [], collapse: new Set(), spawn: null };
+  const res = C.expandBlast(G, [i], {}, rnd);
+  await wait(90);
+  if (!G || G.ended) { if (G) G.busy = false; return; }
+  await runWave(info, res, 1, null);
+  if (!G || G.ended) return;
+  await cascadeLoop();
+  if (!G || G.ended) return;
+  await afterTurn(false);
+}
+
+/* ---------- 倒带 ---------- */
+function canRewind() {
+  return !!(G && G.snap && !G.ended && !G.busy && !G.rewinding && !G.paused && !isFrozen() && G.sand > 0 && !state.overlay && state.screen === 'game');
+}
+async function doRewind() {
+  if (!G || G.rewinding || G.ended || state.overlay) return;
+  if (G.busy) return;
+  if (isFrozen()) { sfx('bad'); gameToast('时间冻结中无法倒带 · 等解冻后再用'); return; }
+  if (!G.snap) { sfx('bad'); gameToast('这一步之前没有可倒带的记录'); return; }
+  if (G.sand <= 0) { sfx('bad'); gameToast('时砂不足 · 生成特殊棋子或收集晶体可补充'); return; }
+  G.rewinding = true; G.busy = true; G.selected = null; G.toolMode = null; dragState = null;
+  if (banner._t) clearTimeout(banner._t); const bn = $('#banner'); if (bn) bn.classList.remove('show');
+  clearToolHover();
+  const snap = G.snap;
+  const restored = snap.cells.map(c => (c ? { ...c } : null));
+  // 在"被退回"的棋子上留下裂缝：优先普通宝石，其次特殊棋子
+  const touched = [];
+  for (let i = 0; i < 64; i++) {
+    const n0 = restored[i], c = G.cells[i];
+    if (!n0 || n0.lockHP > 0) continue;
+    if (!c || c.type !== n0.type || c.lockHP > 0) touched.push(i);
+  }
+  const normalPool = touched.filter(i => !restored[i].special && !restored[i].cracked);
+  const otherPool = touched.filter(i => restored[i].special && !restored[i].cracked).concat(touched.filter(i => !restored[i].special && restored[i].cracked));
+  const n = Math.min(3, 1 + G.rewindChain, normalPool.length + otherPool.length);
+  for (let k = 0; k < n; k++) {
+    const pool = normalPool.length ? normalPool : otherPool;
+    if (!pool.length) break;
+    const j = Math.floor(rnd() * pool.length);
+    restored[pool.splice(j, 1)[0]].cracked = true;
+  }
+  G.rewindChain++;
+  app.classList.add('rewinding');
+  const rfx = $('#rewindFx'); if (rfx) rfx.classList.add('on');
+  sfx('rewind'); buzz(30);
+  await wait(470);
+  if (rfx) rfx.classList.remove('on');
+  app.classList.remove('rewinding');
+  if (!G) return;
+  G.cells = restored;
+  G.score = snap.score; G.movesLeft = snap.movesLeft; G.crystalMask = new Set(snap.crystalMask);
+  G.sand = Math.max(0, G.sand - 1);
+  G.snap = null;
+  G.stats.rewinds = (G.stats.rewinds || 0) + 1;
+  P.stats.rewinds = (P.stats.rewinds || 0) + 1;
+  saveProgress();
+  G.busy = false; G.rewinding = false;
+  renderBoard({ drop: true });
+  syncHUD(); updateHint();
+  sfx('rewindEnd'); buzz(16);
+  banner('时间回溯', n > 0 ? `退回的棋子出现裂缝 +${n} · 消除它可冻结时间` : '已回到上一步', 'freeze', 1400);
+  gameToast('已倒带 · 消耗 1 枚时砂');
+}
+
+/* ---------- 道具 ---------- */
+function shuffleCells() {
+  const special = [], tiles = [];
+  G.cells.forEach(c => { if (c && c.lockHP <= 0) { if (c.special) special.push(c); else tiles.push(c); } });
+  if (tiles.length < 2) return;
+  for (let tries = 0; tries < 80; tries++) {
+    for (let k = tiles.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [tiles[k], tiles[j]] = [tiles[j], tiles[k]]; }
+    let k = 0;
+    const next = G.cells.map(c => (c && c.lockHP <= 0) ? (c.special ? c : tiles[k++]) : c);
+    if (!C.quickMatch(next) && !C.has2x2(next) && C.hasMove(next)) { G.cells = next; return; }
+  }
+  let k = 0; G.cells = G.cells.map(c => (c && c.lockHP <= 0) ? (c.special ? c : tiles[k++]) : c);
+}
+async function doShuffle() {
+  if (!G || G.busy || G.ended || G.paused || state.overlay) return;
+  if (G.tools.shuffle <= 0) { sfx('bad'); gameToast('本关洗牌次数已用完'); return; }
+  G.busy = true; G.toolMode = null; G.selected = null; dragState = null; clearToolHover();
+  G.tools.shuffle--;
+  shuffleCells();
+  sfx('boosterShuffle'); sfx('swap');
+  renderBoard({ drop: true }); syncHUD(); updateHint();
+  banner('洗牌完成', '不消耗步数 · 新的可行交换已就绪', 'gold', 950);
+  await wait(380);
+  if (G) G.busy = false;
+}
+function toggleTool(mode) {
+  if (!G || G.busy || G.ended || G.paused || state.overlay) return;
+  if (isFrozen()) { sfx('bad'); gameToast('时间冻结中无法使用道具'); return; }
+  if (G.tools[mode] <= 0) { sfx('bad'); gameToast('本关该道具已用完'); return; }
+  if (G.toolMode === mode) { G.toolMode = null; clearToolHover(); renderBoard(); sfx('close'); updateHint(); syncHUD(); return; }
+  G.toolMode = mode; G.selected = null; dragState = null; clearToolHover();
+  renderBoard(); sfx('open'); updateHint(); syncHUD();
+}
+async function executeLineTool(i) {
+  const mode = G.toolMode; if (!mode || !G || G.busy || G.ended) return;
+  if (G.tools[mode] <= 0) { G.toolMode = null; clearToolHover(); renderBoard(); syncHUD(); return; }
+  if (isFrozen()) { sfx('bad'); gameToast('时间冻结中无法使用道具'); return; }
+  const pre = snapshot();
+  G.tools[mode]--; G.toolMode = null; G.selected = null; dragState = null; clearToolHover();
+  G.busy = true;
+  G.snap = pre; G.rewindChain = 0;
+  G.movesLeft = Math.max(0, G.movesLeft - 1);
+  const r0 = Math.floor(i / 8), c0 = i % 8, seeds = [];
+  for (let k = 0; k < 8; k++) seeds.push(mode === 'row' ? idxAt(r0, k) : idxAt(k, c0));
+  clearToolHover(); renderBoard(); sfx(mode === 'row' ? 'boosterRow' : 'boosterCol'); buzz(20);
+  updateHint(); syncHUD();
+  const info = { clearSet: new Set(seeds), specials: [], collapse: new Set(), spawn: null };
+  const res = C.expandBlast(G, seeds, {}, rnd);
+  await wait(90);
+  if (!G || G.ended) { if (G) G.busy = false; return; }
+  await runWave(info, res, 1, null);
+  if (!G || G.ended) return;
+  await cascadeLoop();
+  if (!G || G.ended) return;
+  await afterTurn(false);
+}
+
+/* ---------- HUD / 提示 ---------- */
+let hintCache = '';
+function updateHint() {
+  const el = $('#hintLine'); if (!el || !G) return;
+  const l = G.level; let t;
+  if (G.toolMode === 'col') t = '清列模式：点选任意一列清除整列（消耗 1 步）· 再点道具可取消';
+  else if (G.toolMode === 'row') t = '清行模式：点选任意一行清除整行（消耗 1 步）· 再点道具可取消';
+  else if (G.ended) t = '本局已结束';
+  else if (isFrozen()) t = '❄ 时间冻结中：交换不耗步数、倒计时锁停摆、无法倒带';
+  else {
+    const need = [];
+    if (G.score < l.target) need.push(`还差 ${fmt(l.target - G.score)} 分`);
+    if (locksLeft() > 0) need.push(`${locksLeft()} 把时间锁`);
+    if (G.crystalMask.size > 0) need.push(`${G.crystalMask.size} 颗晶体`);
+    t = need.length ? `目标：${need.join(' · ')}` : '目标达成！';
+    if (G.sand <= 0) t += ' ｜ 时砂耗尽';
+    else if (!G.snap) t += ' ｜ 有效交换后可倒带';
+    if (G.movesLeft === 0 && need.length) t = '步数用尽 · 冻结结束前达成目标仍可通关';
+  }
+  if (hintCache !== t) { hintCache = t; el.textContent = t; }
+}
+function syncHUD() {
+  if (!G || state.screen !== 'game') return;
+  const l = G.level;
+  const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== String(v)) el.textContent = v; };
+  set('movesLeft', G.movesLeft);
+  set('scoreNow', fmt(Math.min(G.score, 999999)));
+  set('targetScore', fmt(l.target));
+  set('sandLeft', G.sand);
+  set('lockLeft', locksLeft());
+  set('crystalLeft', G.crystalMask.size);
+  const bar = $('#scoreBar'); if (bar) bar.style.width = Math.min(100, G.score / l.target * 100).toFixed(1) + '%';
+  const hint = $('#objHint'); if (hint) { const pct = Math.ceil(G.score / l.target * 100); hint.textContent = pct >= 100 ? '已达标 ✓' : `还差 ${Math.max(0, 100 - pct)}%`; }
+  const lockPill = $('#pillLock'), crPill = $('#pillCrystal');
+  if (lockPill) lockPill.classList.toggle('done', locksLeft() === 0);
+  if (crPill) crPill.classList.toggle('done', G.crystalMask.size === 0);
+  const mp = $('.steps-pill'); if (mp) mp.classList.toggle('low', G.movesLeft <= 3 && !isFrozen());
+  const cnt = { shuffle: 'cntShuffle', col: 'cntCol', row: 'cntRow' };
+  Object.keys(cnt).forEach(k => {
+    set(cnt[k], G.tools[k]);
+    const btn = document.querySelector(`[data-booster="${k}"]`);
+    if (btn) { btn.classList.toggle('empty', G.tools[k] <= 0); btn.classList.toggle('armed', G.toolMode === k); }
+  });
+}
+
+/* ---------- 结束与结算 ---------- */
+function endGame(win) {
+  if (!G || G.ended) return;
+  G.ended = true; G.busy = true; G.selected = null; G.toolMode = null; dragState = null;
+  const l = G.level, id = l.id;
+  const stars = win ? META.starsFor(l, G.movesLeft) : 0;
+  const prevStars = starsOf(id);
+  const first = win && prevStars === 0;
+  const coins = win ? (first ? stars * STAR_BONUS : REPLAY_REWARD(stars)) : 0;
+  if (win) {
+    P.coins += coins;
+    P.stars[id] = Math.max(prevStars, stars);
+    P.level = Math.max(P.level, Math.min(LEVELS.length, id + 1));
+    P.tutSeen = true;
+  }
+  P.stats.games++; if (win) P.stats.wins++;
+  P.stats.bestScore = Math.max(P.stats.bestScore || 0, G.score);
+  if (win) P.stats.bestStars = Math.max(P.stats.bestStars || 0, stars);
+  P.stats.crystals = (P.stats.crystals || 0) + (G.stats.crystals || 0);
+  if (win) P.stats.bestChain = Math.max(P.stats.bestChain || 0, G.stats.maxChain || 1);
+  saveProgress();
+  state.result = {
+    win, id, level: l, stars, prevStars, first, coins, score: G.score, movesLeft: G.movesLeft, target: l.target,
+    scoreOK: G.score >= l.target, locksOK: locksLeft() === 0, crystalsOK: G.crystalMask.size === 0,
+    lockLeft: locksLeft(), crystalLeft: G.crystalMask.size,
+    rewinds: G.stats.rewinds, chain: G.stats.maxChain, crystals: G.stats.crystals,
+    next: id < LEVELS.length ? id + 1 : null, sand: G.sand
+  };
+  G.busy = false;
+  clearToolHover();
+  renderBoard(); syncHUD(); updateHint();
+  sfx(win ? 'win' : 'lose'); buzz(win ? 40 : 25);
+  if (win) {
+    for (let k = 0; k < stars; k++) setTimeout(() => { if (state.screen === 'game') sfx('star', { index: k }); }, 420 + k * 190);
+  }
+  setTimeout(() => {
+    if (state.screen === 'game' && G && !state.overlay && G.ended) { state.overlay = 'result'; state.overlayKind = 'result'; renderOverlay(); }
+  }, win ? 980 : 720);
+}
+function resultHTML(r) {
+  const win = r.win, ch = chapterOf(r.id);
+  const chip = (ok, label) => `<span class="goal-chip${ok ? '' : ' miss'}">${ok ? '✓' : '✗'} ${label}</span>`;
+  const missed = [];
+  if (!r.scoreOK) missed.push(`还差 ${fmt(Math.max(0, r.target - r.score))} 分`);
+  if (!r.locksOK) missed.push(`${r.lockLeft} 把时间锁未震碎`);
+  if (!r.crystalsOK) missed.push(`${r.crystalLeft} 颗晶体未收集`);
+  let tip = '';
+  if (win) {
+    if (r.stars < 3) tip = `本关 ${r.stars} 星：剩余步数 ≥ ${r.level.star2} 得 2 星、≥ ${r.level.star3} 得 3 星。倒带退回上一步、冻结时间连续消除裂缝，都能帮你留住更多步数。`;
+    else tip = `三星通关！剩余 ${r.movesLeft} 步 · 最高连锁 ×${r.chain || 1}。继续下一段时光旅程吧。`;
+    if (!r.next) tip = '你已抵达时间尽头 —— 全部 45 关通关！可随时回到冒险地图重复挑战刷新纪录。';
+  } else {
+    tip = missed.length ? `未达成：${missed.join('、')}。` : '步数已用尽。';
+    tip += ' 试试：优先在时间锁旁边消除；把火箭 / TNT / 螺旋桨拖到一起触发组合技范围更广；消除带裂缝的宝石冻结时间，在冻结期间零步数连消冲分。';
+  }
+  const nextBtn = r.next
+    ? `<button class="btn-gold" data-act="next"><span>下一关 · 第 ${r.next} 关</span>${I.ar}</button>`
+    : (win ? `<button class="btn-gold" data-act="next"><span>回到冒险地图</span>${I.ar}</button>` : '');
+  return `<div class="sheet result-sheet">
+    <div class="result-badge${win ? '' : ' lose'}">${win ? '🏆' : '⏳'}</div>
+    <h2>${win ? '关卡完成！' : '差一点点！'}</h2>
+    <div class="result-level">第 ${r.id} 关 · ${esc(r.level.name)} · ${esc(ch.short)} ${esc(ch.name)}</div>
+    <div class="result-stars" aria-label="${r.stars} 星">${[0, 1, 2].map(i => i < r.stars ? '★' : '<span class="off">★</span>').join('')}</div>
+    <div class="result-grid">
+      <div class="result-stat"><small>关卡得分</small><b>${fmt(r.score)}</b></div>
+      <div class="result-stat"><small>剩余步数</small><b>${r.movesLeft}</b></div>
+      <div class="result-stat"><small>倒带次数</small><b>${r.rewinds}</b></div>
+    </div>
+    <div class="goal-chips">
+      ${chip(r.scoreOK, `目标分 ${fmt(r.target)}`)}
+      ${chip(r.locksOK, r.locksOK ? '时间锁全破' : `时间锁剩 ${r.lockLeft}`)}
+      ${chip(r.crystalsOK, r.crystalsOK ? '晶体全收集' : `晶体剩 ${r.crystalLeft}`)}
+    </div>
+    ${win ? `<div class="reward-line"><span class="star-coin">★</span><b>+${r.coins}</b><small>${r.first ? `首通奖励 · ${r.stars} 星 × ${STAR_BONUS}` : `重复挑战奖励 · ${r.stars} 星`}${r.stars > r.prevStars ? ' · 新纪录！' : ''}</small></div>`
+      : '<div class="result-tip lose-tip">别灰心，时间可以重来 —— 用「重新挑战」再试一次。</div>'}
+    <div class="result-tip">${tip}</div>
+    <div class="sheet-actions">
+      ${win ? nextBtn : `<button class="btn-gold" data-act="replay"><span>重新挑战</span>${I.ar}</button>`}
+    </div>
+    <div class="sheet-actions">
+      ${win ? `<button class="btn-ghost" data-act="replay">再玩一次</button><button class="btn-ghost" data-act="to-map">回到地图</button>` : `<button class="btn-ghost" data-act="to-map">回到地图</button><button class="btn-ghost" data-act="help">查看玩法手册</button>`}
     </div>
   </div>`;
 }
 
-/* ---------- game engine ---------- */
-let G = null, rewinding = false;
-const boardStaticListeners = { attached: false };
-let dragStart = null;
-const CELL_COUNT = 64;
-const idxAt = (r, c) => r * 8 + c;
-const inside = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
-const adjacent = (a, b) => { const ar = Math.floor(a / 8), ac = a % 8, br = Math.floor(b / 8), bc = b % 8; return Math.abs(ar - br) + Math.abs(ac - bc) === 1; };
-function makeCell(type, opts = {}) { return { type: type ?? randType(), cracked: !!opts.cracked, lockHP: opts.lockHP || 0, lockTimer: opts.lockTimer || 0, special: opts.special || null, dir: opts.dir || null }; }
-const SPECIAL_NAME = { rocket: '火箭', tnt: 'TNT', light: '光球', propeller: '螺旋桨' };
-const COLOR_NAME = ['金色', '玫红', '翠绿', '湛蓝', '星紫', '青色'];
-const isColor = c => !!(c && c.lockHP <= 0 && c.type != null && !c.special);
-const isTile = c => !!(c && c.lockHP <= 0 && c.type != null); // for colour runs: specials keep their gem colour
-const isFrozen = () => !!(G && G.freezeUntil > performance.now());
-function snapshot() { return { cells: G.cells.map(c => c ? { ...c } : null), score: G.score, movesLeft: G.movesLeft }; }
-function restoreSnapshot(s) { G.cells = s.cells.map(c => c ? { ...c } : null); G.score = s.score; G.movesLeft = s.movesLeft; G.selected = null; G.toolMode = null; }
-function locksLeft() { return G.cells.filter(c => c && c.lockHP > 0).length; }
-function cracksCount() { return G.cells.filter(c => c && c.cracked).length; }
+/* ---------- 弹层 ---------- */
+function renderOverlay() {
+  const host = $('#overlay'); if (!host) return;
+  if (!state.overlay) { host.style.display = 'none'; host.innerHTML = ''; return; }
+  host.style.display = 'flex';
+  const name = state.overlay;
+  host.innerHTML = name === 'result' ? resultHTML(state.result) : name === 'help' ? helpHTML() : name === 'tutorial' ? tutorialHTML() : name === 'settings' ? settingsHTML() : name === 'pause' ? pauseHTML() : '';
+  const sheet = host.querySelector('.sheet'); if (sheet) sheet.scrollTop = 0;
+}
+function openOverlay(name) {
+  if (name === 'pause' && !(G && !G.ended && state.screen === 'game')) return;
+  if (state.overlay === 'result' && name === 'pause') return;
+  if (state.overlay === 'result' && name === 'result') return;
+  state.overlay = name; state.overlayKind = name;
+  if (name === 'pause' && G) {
+    G.paused = true; G.selected = null; G.toolMode = null; dragState = null;
+    G._pauseAt = now();
+    if (banner._t) clearTimeout(banner._t); const bn = $('#banner'); if (bn) bn.classList.remove('show');
+    clearToolHover();
+  }
+  renderOverlay();
+  sfx('open');
+}
+function closeOverlay() {
+  const was = state.overlay; if (!was || was === 'result') return;
+  state.overlay = null; state.overlayKind = null;
+  if (was === 'pause' && G) {
+    if (G._pauseAt && G.frozenUntil && G.frozenUntil > G._pauseAt) G.frozenUntil += now() - G._pauseAt;
+    G._pauseAt = 0; G.paused = false;
+    if (state.screen === 'game') { renderBoard(); syncHUD(); updateHint(); }
+  }
+  if (was === 'tutorial') { P.tutSeen = true; saveProgress(); }
+  if (G && state.screen === 'game') {
+    if (G.ended && state.result) { state.overlay = 'result'; state.overlayKind = 'result'; }
+    else if (G.paused && was !== 'pause' && state.result == null) { state.overlay = 'pause'; state.overlayKind = 'pause'; }
+  }
+  renderOverlay();
+  sfx('close');
+}
 
-/* ================= match analysis & special-piece creation ================= */
-function analyze(cells, spawnHint = null) {
-  const runsH = [], runsV = [];
-  for (let r = 0; r < 8; r++) {
-    let c = 0;
-    while (c < 8) {
-      const cc = cells[idxAt(r, c)];
-      if (!isTile(cc)) { c++; continue; }
-      let e = c + 1;
-      while (e < 8) { const nx = cells[idxAt(r, e)]; if (!isTile(nx) || nx.type !== cc.type) break; e++; }
-      if (e - c >= 3) { const run = []; for (let k = c; k < e; k++) run.push(idxAt(r, k)); runsH.push(run); }
-      c = e;
-    }
-  }
-  for (let c = 0; c < 8; c++) {
-    let r = 0;
-    while (r < 8) {
-      const cc = cells[idxAt(r, c)];
-      if (!isTile(cc)) { r++; continue; }
-      let e = r + 1;
-      while (e < 8) { const nx = cells[idxAt(e, c)]; if (!isTile(nx) || nx.type !== cc.type) break; e++; }
-      if (e - r >= 3) { const run = []; for (let k = r; k < e; k++) run.push(idxAt(k, c)); runsV.push(run); }
-      r = e;
-    }
-  }
-  // 2x2 square of the same colour → propeller
-  const blocks = [];
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
-    const a = cells[idxAt(r, c)];
-    if (!isTile(a) || a.lockTimer > 0) continue;
-    if (isTile(cells[idxAt(r, c + 1)]) && cells[idxAt(r, c + 1)].type === a.type && isTile(cells[idxAt(r + 1, c)]) && cells[idxAt(r + 1, c)].type === a.type && isTile(cells[idxAt(r + 1, c + 1)]) && cells[idxAt(r + 1, c + 1)].type === a.type) blocks.push([idxAt(r, c), idxAt(r, c + 1), idxAt(r + 1, c), idxAt(r + 1, c + 1)]);
-  }
-  if (!runsH.length && !runsV.length && !blocks.length) return null;
-  const H = new Set(), V = new Set(), all = new Set();
-  runsH.forEach(run => run.forEach(i => { H.add(i); all.add(i); }));
-  runsV.forEach(run => run.forEach(i => { V.add(i); all.add(i); }));
-  blocks.forEach(b => b.forEach(i => all.add(i)));
-  const intersections = [...H].filter(i => V.has(i));
-  const collapse = new Set();
-  intersections.forEach(i => { const r = Math.floor(i / 8), c = i % 8; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (inside(r + dr, c + dc)) collapse.add(idxAt(r + dr, c + dc)); });
-  const clearSet = new Set([...all, ...collapse]);
-
-  const specials = [], used = new Set();
-  const pickIn = list => {
-    if (spawnHint != null && list.includes(spawnHint) && !used.has(spawnHint) && isColor(cells[spawnHint])) return spawnHint;
-    const mid = list[Math.floor(list.length / 2)];
-    if (!used.has(mid) && isColor(cells[mid])) return mid;
-    return list.find(i => !used.has(i) && isColor(cells[i])) ?? null;
-  };
-  const pushSpecial = (idx, special, dir = null) => { if (idx == null || used.has(idx)) return; const src = cells[idx]; if (!isColor(src)) return; used.add(idx); specials.push({ idx, special, dir, type: src.type }); };
-  const longRunsAll = [...runsH, ...runsV].filter(r => r.length >= 4);
-
-  // 1) five (or more) in a straight line → Light Ball
-  [...runsH, ...runsV].filter(r => r.length >= 5).forEach(run => { const idx = pickIn(run); pushSpecial(idx, 'light'); run.forEach(i => used.add(i)); });
-  // 2) L / T intersections → TNT (and its signature 3x3 collapse)
-  intersections.forEach(idx => {
-    const hr = runsH.find(r => r.includes(idx)), vr = runsV.find(r => r.includes(idx));
-    if (!hr || !vr) return;
-    if (hr.length >= 5 || vr.length >= 5) { hr.forEach(i => used.add(i)); vr.forEach(i => used.add(i)); return; }
-    if (!used.has(idx)) pushSpecial(idx, 'tnt');
-    hr.forEach(i => used.add(i)); vr.forEach(i => used.add(i));
-  });
-  // 3) 2x2 square → Propeller
-  blocks.forEach(block => { if (block.some(i => used.has(i))) return; const idx = pickIn(block); pushSpecial(idx, 'propeller'); block.forEach(i => used.add(i)); });
-  // 4) four in a line → Rocket (horizontal clears the row, vertical clears the column)
-  longRunsAll.filter(r => r.length === 4).forEach(run => {
-    if (run.some(i => used.has(i))) return;
-    const idx = pickIn(run); const dir = runsH.includes(run) ? 'h' : 'v';
-    pushSpecial(idx, 'rocket', dir);
-    run.forEach(i => used.add(i));
-  });
-  return { all, H, V, intersections, collapse, clearSet, spawn: specials[0]?.idx ?? null, specials, longRuns: longRunsAll, runsH, runsV };
-}
-function quickMatch(cells) {
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 6; c++) {
-    const a = cells[idxAt(r, c)], b = cells[idxAt(r, c + 1)], d = cells[idxAt(r, c + 2)];
-    if (isTile(a) && isTile(b) && isTile(d) && a.type === b.type && b.type === d.type) return true;
-  }
-  for (let c = 0; c < 8; c++) for (let r = 0; r < 6; r++) {
-    const a = cells[idxAt(r, c)], b = cells[idxAt(r + 1, c)], d = cells[idxAt(r + 2, c)];
-    if (isTile(a) && isTile(b) && isTile(d) && a.type === b.type && b.type === d.type) return true;
-  }
-  return false;
-}
-function has2x2(cells) {
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
-    const a = cells[idxAt(r, c)];
-    if (isTile(a) && isTile(cells[idxAt(r, c + 1)]) && cells[idxAt(r, c + 1)].type === a.type && isTile(cells[idxAt(r + 1, c)]) && cells[idxAt(r + 1, c)].type === a.type && isTile(cells[idxAt(r + 1, c + 1)]) && cells[idxAt(r + 1, c + 1)].type === a.type) return true;
-  }
-  return false;
-}
-function hasMove(cells) {
-  if (cells.some(c => c && c.lockHP <= 0 && c.special)) return true; // any special can be detonated by tapping it twice
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-    const i = idxAt(r, c), a = cells[i];
-    if (!a || a.lockHP > 0) continue;
-    for (const [dr, dc] of [[0, 1], [1, 0]]) {
-      const rr = r + dr, cc = c + dc; if (rr > 7 || cc > 7) continue;
-      const j = idxAt(rr, cc), b = cells[j]; if (!b || b.lockHP > 0) continue;
-      cells[i] = b; cells[j] = a; const ok = quickMatch(cells) || has2x2(cells); cells[i] = a; cells[j] = b; if (ok) return true;
-    }
-  }
-  return false;
-}
-function generateCells(info) {
-  for (let attempt = 0; attempt < 120; attempt++) {
-    const cells = new Array(CELL_COUNT);
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-      let t, guard = 0;
-      do { t = randType(); guard++; } while (guard < 40 && ((c >= 2 && cells[idxAt(r, c - 1)]?.type === t && cells[idxAt(r, c - 2)]?.type === t) || (r >= 2 && cells[idxAt(r - 1, c)]?.type === t && cells[idxAt(r - 2, c)]?.type === t)));
-      cells[idxAt(r, c)] = makeCell(t);
-    }
-    // 2 时间锁：1 个倒计时锁（红环）+ 1 个普通锁，各 2 点耐久
-    const TL = idxAt(1, 5), NL = idxAt(4, 3);
-    cells[TL].lockHP = 2; cells[TL].lockTimer = 4;
-    cells[NL].lockHP = 2;
-    if (info.timedLocks <= 0) { cells[TL].lockTimer = 0; }
-    if (!quickMatch(cells) && !has2x2(cells) && hasMove(cells)) return cells;
-  }
-  return new Array(CELL_COUNT).fill(0).map((_, i) => makeCell(i % 6));
-}
-function startGame(levelId = state.pendingLevel || 8) {
-  closeOverlay();
-  state.pgReturn = state.pgReturn || 'map';
-  state.level = levelId; state.screen = 'game'; state.result = null; rewinding = false;
-  const info = levelInfo(levelId);
-  G = {
-    level: levelId, info, target: info.target, movesLeft: info.moves, sand: 3, score: 0, cells: [], history: [],
-    selected: null, busy: false, toolMode: null, tools: { shuffle: 1, col: 1, row: 1 },
-    stats: { rewinds: 0, freezes: 0, maxChain: 0 }, freezeUntil: 0, rewindChain: 0, ended: false, paused: false, pauseStart: 0, result: null,
-  };
-  G.cells = generateCells(info);
-  app.className = 'app';
-  app.innerHTML = `<section class="screen game instant">
+/* ---------- 对局界面骨架 ---------- */
+function gameScreenHTML() {
+  return `<section class="screen game instant">
     <div class="game-top">
-      <button class="round-btn pause" data-act="pause" aria-label="暂停">${I.pause}</button>
-      <div class="steps-pill"><span>步数</span><b id="movesLeft">${G.movesLeft}</b></div>
-      <button class="rewind-btn" id="rewindBtn" data-act="rewind" aria-label="倒带一步">${`<span class="rwic">${I.rewind}</span>`}<span class="rwtxt"><b>倒带</b><small>⧗ 时砂 ×<i id="sandLeft">${G.sand}</i></small></span></button>
+      <button class="round-btn pause" data-act="pause" aria-label="暂停游戏">${I.pause}</button>
+      <div class="steps-pill"><span>剩余步数</span><b id="movesLeft">0</b></div>
+      <button class="rewind-btn off" id="rewindBtn" data-act="rewind" aria-label="倒带一步">
+        <span class="rwic">${I.rewind}</span>
+        <span class="rwtxt"><b>倒带</b><small><i>◈</i>时砂 ×<span id="sandLeft">0</span></small></span>
+      </button>
     </div>
     <div class="objective-card">
       <div class="trophy">${I.trophy}</div>
-      <div class="obj-score"><div><b id="scoreNow">0</b><span> / <i id="targetNow">${fmt(G.target)}</i></span></div><div class="obj-hint" id="objHint">还差 ${fmt(G.target)} 分</div></div>
-      <div class="obj-pill lock"><svg viewBox="0 0 64 64"><use href="#ic-lock"/></svg><b id="locksLeft">2</b><small>时间锁</small></div>
-      <div class="obj-pill crack"><i>✦</i><b id="cracksLeft">0</b><small>裂缝</small></div>
+      <div class="obj-score"><b id="scoreNow">0</b><span>/ <span id="targetScore">0</span></span></div>
+      <div class="obj-hint" id="objHint"></div>
+      <div class="obj-pill lock done" id="pillLock"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#ic-lock"/></svg><b id="lockLeft">0</b><small>时间锁</small></div>
+      <div class="obj-pill crystal done" id="pillCrystal"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#ic-crystal"/></svg><b id="crystalLeft">0</b><small>晶体</small></div>
       <div class="score-bar"><i id="scoreBar"></i></div>
     </div>
     <div class="board-area">
       <div class="board-frame"><div class="board" id="board"></div></div>
-      <div class="freeze-hud" id="freezeHud"><div class="fh-row"><span>❄ TIME FROZEN</span><b id="freezeSec">3.0s</b></div><div class="fh-bar"><i id="freezeBar"></i></div><div style="font-size:10px;font-weight:700;color:#cdd9ff;margin-top:4px">任意交换相邻宝石 · 不消耗步数 · 结束时结算</div></div>
+      <div class="freeze-hud" id="freezeHud" aria-live="off">
+        <div class="fh-row"><b>❄ 时间冻结中 · 本次冻结与后续消除都不耗步</b><span id="freezeNum">3.0s</span></div>
+        <div class="fh-bar"><i id="freezeBar"></i></div>
+      </div>
     </div>
-    <div class="hint-line" id="hintLine">滑动或点击相邻宝石交换 · 连成三个同色即可消除</div>
-    <div class="booster-dock">
-      <button class="booster b-s" data-tool="shuffle"><span class="bico">${I.shuffle}<span class="badge-n" id="n-shuffle">×1</span></span><b>洗牌</b><small>重排 · 不耗步数</small></button>
-      <button class="booster b-c" data-tool="col"><span class="bico">${I.col}<span class="badge-n" id="n-col">×1</span></span><b>清列</b><small>清除整列 · 1 步</small></button>
-      <button class="booster b-r" data-tool="row"><span class="bico">${I.row}<span class="badge-n" id="n-row">×1</span></span><b>清行</b><small>清除整行 · 1 步</small></button>
+    <div class="hint-line" id="hintLine"></div>
+    <div class="booster-dock" role="group" aria-label="本关道具">
+      <button class="booster b-s" data-booster="shuffle" aria-label="洗牌：重排棋子，不消耗步数">
+        <span class="bico">${I.shuffle}<span class="badge-n" id="cntShuffle">0</span></span><b>洗牌</b><small>不耗步数</small>
+      </button>
+      <button class="booster b-c" data-booster="col" aria-label="清列：清除整列，消耗一步">
+        <span class="bico">${I.col}<span class="badge-n" id="cntCol">0</span></span><b>清列</b><small>清整列 · 1 步</small>
+      </button>
+      <button class="booster b-r" data-booster="row" aria-label="清行：清除整行，消耗一步">
+        <span class="bico">${I.row}<span class="badge-n" id="cntRow">0</span></span><b>清行</b><small>清整行 · 1 步</small>
+      </button>
     </div>
-    <div class="in-game-toast" id="gameToast"></div>
-    <div class="banner" id="banner"></div>
-    <div class="fx-layer" id="fx"></div>
-    <div class="rewind-fx" id="rewindFx"><div class="big">◀◀ REWIND</div><div class="tag">时间正在倒放 · TAPE 08</div></div>
+    <div class="fx-layer" id="fx" aria-hidden="true"></div>
+    <div class="banner" id="banner" aria-live="polite"></div>
+    <div class="in-game-toast" id="gameToast" role="status"></div>
+    <div class="rewind-fx" id="rewindFx" aria-hidden="true"><div class="big">◀◀ REWIND</div><div class="tag">倒带中… 正在回溯时间线</div></div>
   </section>`;
-  renderBoard();
-  attachBoard();
-  syncHUD();
-  syncSide();
-  requestAnimationFrame(freezeLoop);
-  toast('点点看四连、2×2、L/T 和五连 · 会生成不同特殊棋子');
-}
-function cellInner(c) {
-  if (!c) return '';
-  if (c.lockHP > 0) {
-    return `<svg class="lock-svg" viewBox="0 0 64 64"><use href="#ic-lock"/></svg>` +
-      (c.lockTimer > 0 ? `<span class="lock-num">${c.lockTimer}</span>` : '') +
-      (c.lockHP > 1 ? `<span class="lock-hp"><i></i><i></i></span>` : `<span class="lock-hp"><i></i></span>`);
-  }
-  const crack = c.cracked ? `<span class="crack"><i></i><i></i><i></i></span>` : '';
-  if (c.special) {
-    const sym = c.special === 'rocket' ? 'sp-rocket' : c.special === 'tnt' ? 'sp-tnt' : c.special === 'light' ? 'sp-light' : 'sp-propeller';
-    return `<span class="sp-aura"></span><span class="gem special-piece sp-${c.special}${c.special === 'rocket' && c.dir === 'v' ? ' vert' : ''}"><svg viewBox="0 0 100 100"><use href="#${sym}"/></svg></span>` + crack;
-  }
-  return `<span class="gem"><svg viewBox="0 0 100 100"><use href="#gem-${c.type}"/></svg></span>` + crack;
-}
-function renderBoard(opts = {}) {
-  const board = $('#board'); if (!board || !G) return;
-  board.innerHTML = G.cells.map((c, i) => {
-    let cls = 'cell';
-    if (!c) return `<div class="${cls}" data-i="${i}"></div>`;
-    if (c.lockHP > 0) cls += ' locked' + (c.lockTimer > 0 ? ' timed' : '');
-    if (c.special) cls += ' has-special sp-' + c.special;
-    if (G.selected === i) cls += ' selected';
-    if (G.toolMode) cls += ' tool-hover';
-    if (opts.drop) cls += ' drop';
-    return `<div class="${cls}" data-i="${i}" style="--d:${opts.drop ? (i % 8) : 0}">${cellInner(c)}</div>`;
-  }).join('');
-  if (G.selected != null && board.children[G.selected]) board.children[G.selected].classList.add('selected');
-}
-function paintSelection() {
-  const board = $('#board'); if (!board) return;
-  [...board.children].forEach((el, i) => el.classList.toggle('selected', i === G.selected));
-}
-function attachBoard() {
-  const board = $('#board'); if (!board) return;
-  board.addEventListener('pointerdown', e => {
-    if (!G || G.busy || G.ended || G.paused || rewinding) return;
-    const cellEl = e.target.closest('.cell'); if (!cellEl) return;
-    e.preventDefault();
-    const i = +cellEl.dataset.i;
-    if (G.toolMode) { executeLineTool(i); return; }
-    if (!G.cells[i] || G.cells[i].lockHP > 0) { shakeCell(i); gameToast('时间锁固定住了方块 · 先消除它旁边的方块'); sfx('bad'); return; }
-    dragStart = { i, x: e.clientX, y: e.clientY };
-    try { cellEl.setPointerCapture(e.pointerId); } catch (err) {}
-  });
-  board.addEventListener('pointerup', e => {
-    if (!G || !dragStart) return;
-    const st = dragStart; dragStart = null;
-    if (G.busy || G.ended || G.paused || rewinding || G.toolMode) return;
-    let j = null;
-    try { const el = document.elementFromPoint(e.clientX, e.clientY); const ce = el && el.closest('.cell'); j = ce && ce.closest('#board') ? +ce.dataset.i : null; } catch (err) {}
-    const dx = e.clientX - st.x, dy = e.clientY - st.y;
-    if (j === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
-      let r = Math.floor(st.i / 8), c = st.i % 8;
-      if (Math.abs(dx) > Math.abs(dy)) c += dx > 0 ? 1 : -1; else r += dy > 0 ? 1 : -1;
-      if (inside(r, c)) j = idxAt(r, c);
-    }
-    if (j === null || j === st.i) handleTap(st.i);
-    else if (adjacent(st.i, j)) { G.selected = null; attemptSwap(st.i, j); }
-    else { G.selected = st.i; paintSelection(); }
-  });
-  board.addEventListener('pointercancel', () => { dragStart = null; });
-}
-function shakeCell(i) {
-  const board = $('#board'); if (!board) return; const el = board.children[i]; if (!el) return;
-  el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 300);
-}
-function handleTap(i) {
-  if (!G || G.busy || G.ended || G.paused || rewinding) return;
-  if (!G.cells[i] || G.cells[i].lockHP > 0) { shakeCell(i); gameToast('时间锁固定住了方块 · 先消除它旁边的方块'); return; }
-  if (G.selected === null) { G.selected = i; paintSelection(); sfx('click'); return; }
-  if (G.selected === i) {
-    G.selected = null; paintSelection();
-    if (G.cells[i].special) detonateAt(i);
-    return;
-  }
-  if (adjacent(G.selected, i)) { const a = G.selected; G.selected = null; attemptSwap(a, i); }
-  else { G.selected = i; paintSelection(); sfx('click'); }
-}
-function syncHUD() {
-  if (!G || state.screen !== 'game') return;
-  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-  set('movesLeft', G.movesLeft); set('sandLeft', G.sand); set('scoreNow', fmt(G.score)); set('locksLeft', locksLeft()); set('cracksLeft', cracksCount());
-  const bar = $('#scoreBar'); if (bar) bar.style.width = Math.min(100, G.score / G.target * 100) + '%';
-  const hint = $('#objHint');
-  if (hint) {
-    if (G.score >= G.target && locksLeft() === 0) hint.textContent = '全部目标达成 ✓';
-    else if (G.score >= G.target) hint.textContent = `还差 ${locksLeft()} 把时间锁`;
-    else if (locksLeft() === 0) hint.textContent = `还差 ${fmt(Math.max(0, G.target - G.score))} 分`;
-    else hint.textContent = `还差 ${fmt(Math.max(0, G.target - G.score))} 分`;
-  }
-  const rw = $('#rewindBtn'); if (rw) rw.classList.toggle('off', G.history.length === 0 || G.sand <= 0 || isFrozen());
-  ['shuffle', 'col', 'row'].forEach(k => { const btn = document.querySelector(`.booster[data-tool="${k}"]`); if (!btn) return; set('n-' + k, '×' + G.tools[k]); btn.classList.toggle('empty', G.tools[k] <= 0); btn.classList.toggle('armed', G.toolMode === k); });
-  const hl = $('#hintLine');
-  if (hl) {
-    if (G.freezeUntil > performance.now()) hl.textContent = '时间冻结中 · 任意交换相邻宝石，不消耗步数';
-    else if (G.toolMode === 'col') hl.textContent = '清列已就绪 · 点击棋盘上的任意方块，清除那一整列';
-    else if (G.toolMode === 'row') hl.textContent = '清行已就绪 · 点击棋盘上的任意方块，清除那一整行';
-    else if (G.cells.some(c => c && c.lockHP <= 0 && c.special)) hl.textContent = '特殊棋子：再点一次引爆 · 拖到相邻特殊棋子上可组合';
-    else hl.textContent = '滑动或点击相邻宝石交换 · 连成三个同色即可消除';
-  }
-  document.querySelectorAll('.booster').forEach(btn => btn.classList.toggle('armed', btn.dataset.tool === G.toolMode));
-  app.classList.toggle('frozen', G.freezeUntil > performance.now());
-}
-function floatAt(i, text, big = false) {
-  const board = $('#board'), fx = $('#fx'); if (!board || !fx) return;
-  const r = Math.floor(i / 8), c = i % 8, br = board.getBoundingClientRect(), ar = app.getBoundingClientRect();
-  const x = br.left - ar.left + (c + .5) / 8 * br.width, y = br.top - ar.top + (r + .3) / 8 * br.height;
-  const d = document.createElement('div'); d.className = 'float-txt'; d.textContent = text; d.style.left = x + 'px'; d.style.top = y + 'px'; if (big) d.style.fontSize = '22px'; fx.appendChild(d); setTimeout(() => d.remove(), 900);
-}
-function emitSparks(indices, chain = 1) {
-  const board = $('#board'), fx = $('#fx'); if (!board || !fx) return;
-  const br = board.getBoundingClientRect(), ar = app.getBoundingClientRect();
-  const colors = ['#ffd84d', '#ff7ac8', '#63e6a0', '#5fd4ff', '#b69bff', '#7ff1ff'];
-  indices.forEach((i, k) => {
-    const r = Math.floor(i / 8), c = i % 8;
-    const x = br.left - ar.left + (c + .5) / 8 * br.width, y = br.top - ar.top + (r + .5) / 8 * br.height;
-    for (let s = 0; s < 3; s++) {
-      const p = document.createElement('span'); p.className = 'spark'; const sz = 4 + Math.random() * 5;
-      p.style.cssText = `left:${x}px;top:${y}px;width:${sz}px;height:${sz}px;background:${colors[(G && G.cells[i] ? G.cells[i].type : k) % 6]};box-shadow:0 0 8px ${colors[k % 6]};`;
-      fx.appendChild(p);
-      const ang = Math.random() * Math.PI * 2, dist = 18 + Math.random() * 34;
-      p.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(ang) * dist}px), calc(-50% + ${Math.sin(ang) * dist}px)) scale(.2)`, opacity: 0 }], { duration: 380 + Math.random() * 240, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
-      setTimeout(() => p.remove(), 660);
-    }
-    if (k === Math.floor(indices.length / 2)) { const t = document.createElement('span'); t.className = 'twinkle'; t.textContent = '✦'; t.style.left = (x - 8) + 'px'; t.style.top = (y - 8) + 'px'; fx.appendChild(t); setTimeout(() => t.remove(), 850); }
-  });
 }
 
-/* ---------- special-piece effects ---------- */
-function metrics() {
-  const board = $('#board'), br = board.getBoundingClientRect(), ar = app.getBoundingClientRect();
-  return { left: br.left - ar.left, top: br.top - ar.top, w: br.width, h: br.height, cw: br.width / 8, ch: br.height / 8 };
-}
-function fxBeam(i, dir) {
-  const fx = $('#fx'); if (!fx) return; const m = metrics(), r = Math.floor(i / 8), c = i % 8;
-  const d = document.createElement('div'); d.className = 'fx-beam ' + (dir === 'v' ? 'v' : 'h');
-  if (dir === 'v') d.style.cssText = `left:${m.left + c * m.cw + 2}px;top:${m.top}px;width:${m.cw - 4}px;height:${m.h}px;`;
-  else d.style.cssText = `left:${m.left}px;top:${m.top + r * m.ch + 2}px;width:${m.w}px;height:${m.ch - 4}px;`;
-  fx.appendChild(d); setTimeout(() => d.remove(), 600);
-}
-function fxBurst(i, kind) {
-  const fx = $('#fx'); if (!fx) return; const m = metrics(), r = Math.floor(i / 8), c = i % 8;
-  const span = kind === 'tnt' ? 4.4 : 3.2, size = span * m.cw;
-  const x = m.left + (c + .5) * m.cw, y = m.top + (r + .5) * m.ch;
-  const d = document.createElement('div'); d.className = 'fx-boom ' + kind;
-  d.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;`;
-  fx.appendChild(d); setTimeout(() => d.remove(), 700);
-}
-function fxLightFx(i) {
-  const fx = $('#fx'); if (!fx) return; const m = metrics(), r = Math.floor(i / 8), c = i % 8;
-  const size = m.w * 1.5, x = m.left + (c + .5) * m.cw, y = m.top + (r + .5) * m.ch;
-  const d = document.createElement('div'); d.className = 'fx-light';
-  d.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;`;
-  fx.appendChild(d); setTimeout(() => d.remove(), 760);
-}
-function fxFly(from, to) {
-  const fx = $('#fx'); if (!fx) return; if (to == null) to = from; const m = metrics();
-  const x = m.left + ((from % 8) + .5) * m.cw, y = m.top + (Math.floor(from / 8) + .5) * m.ch;
-  const tx = m.left + ((to % 8) + .5) * m.cw, ty = m.top + (Math.floor(to / 8) + .5) * m.ch;
-  const d = document.createElement('div'); d.className = 'fx-fly';
-  d.style.cssText = `left:${x - 21}px;top:${y - 21}px;`;
-  d.innerHTML = `<svg viewBox="0 0 100 100"><use href="#sp-propeller"/></svg>`;
-  fx.appendChild(d);
-  try { d.animate([{ transform: 'translate(0,0) rotate(0deg) scale(.8)', opacity: 0 }, { opacity: 1, offset: .2 }, { transform: `translate(${tx - x}px,${ty - y}px) rotate(420deg) scale(1.08)`, opacity: 1, offset: .82 }, { transform: `translate(${tx - x}px,${ty - y}px) rotate(460deg) scale(.4)`, opacity: 0 }], { duration: 420, easing: 'ease-in-out', fill: 'forwards' }); } catch (e) {}
-  setTimeout(() => d.remove(), 470);
-}
-function pickPropellerTarget(self) {
-  const fx = $('#fx');
-  const prefer = [];
-  for (let i = 0; i < CELL_COUNT; i++) {
-    const c = G.cells[i]; if (!c || c.lockHP > 0 || c.special || i === self) continue;
-    const r = Math.floor(i / 8), col = i % 8; let nearLock = false;
-    for (let dr = -1; dr <= 1 && !nearLock; dr++) for (let dc = -1; dc <= 1; dc++) {
-      if (!inside(r + dr, col + dc)) continue; const n = G.cells[idxAt(r + dr, col + dc)];
-      if (n && n.lockHP > 0) { nearLock = true; break; }
-    }
-    if (nearLock) prefer.push(i);
+/* ---------- 开局 ---------- */
+function startGame(id, fresh = false) {
+  const l = levelAt(id);
+  const reuse = !fresh && G && G.levelId === l.id && !G.ended && state.screen === 'game';
+  if (!reuse) {
+    G = {
+      levelId: l.id, level: l, target: l.target,
+      cells: C.generateCells(l, rnd),
+      crystalMask: new Set((l.crystals || []).map(p => p.r * 8 + p.c)),
+      movesLeft: l.moves, sand: Math.min(9, l.sand), score: 0,
+      rewindChain: 0, chain: 0, selected: null,
+      busy: false, ended: false, paused: false, rewinding: false,
+      toolMode: null, tools: { shuffle: l.tools.shuffle, col: l.tools.col, row: l.tools.row },
+      snap: null, frozenUntil: 0, pausedAt: 0,
+      stats: { rewinds: 0, maxChain: 1, freezes: 0, crystals: 0 },
+    };
   }
-  const pool = prefer.length ? prefer : G.cells.map((c, i) => (c && c.lockHP <= 0 && !c.special && i !== self) ? i : -1).filter(i => i >= 0);
-  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : self;
-}
-function expandBlast(seeds, opts = {}) {
-  const toClear = new Set(), activated = new Set(), effects = [], lockDamage = new Map(), queue = [];
-  const addLock = (j, amt) => { const c = G.cells[j]; if (!c || c.lockHP <= 0) return; lockDamage.set(j, Math.min(2, (lockDamage.get(j) || 0) + amt)); };
-  seeds.forEach(i => { if (i >= 0 && i < CELL_COUNT) queue.push(i); });
-  let guard = 0;
-  while (queue.length && guard++ < 900) {
-    const i = queue.shift(); const c = G.cells[i]; if (!c) continue;
-    if (c.lockHP > 0) { addLock(i, 2); continue; }
-    if (c.special) {
-      if (activated.has(i)) continue;
-      activated.add(i); toClear.add(i);
-      const t = c.special;
-      if (t === 'rocket') {
-        const dir = c.dir === 'v' ? 'v' : 'h';
-        effects.push({ kind: 'rocket', idx: i, dir });
-        for (let k = 0; k < 8; k++) queue.push(dir === 'h' ? idxAt(Math.floor(i / 8), k) : idxAt(k, i % 8));
-      } else if (t === 'tnt') {
-        effects.push({ kind: 'tnt', idx: i });
-        const r0 = Math.floor(i / 8), c0 = i % 8;
-        for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const r = r0 + dr, cc = c0 + dc; if (inside(r, cc)) queue.push(idxAt(r, cc)); }
-      } else if (t === 'light') {
-        const col = opts.lightColor ?? mostCommonColor();
-        effects.push({ kind: 'light', idx: i, color: col });
-        if (col != null) for (let j = 0; j < CELL_COUNT; j++) {
-          const x = G.cells[j];
-          if (!x) continue;
-          if (x.lockHP > 0) { if (x.type === col) addLock(j, 1); }
-          else if (!x.special && x.type === col) queue.push(j);
-        }
-      } else if (t === 'propeller') {
-        const target = (opts.propellerTargets && opts.propellerTargets.length) ? opts.propellerTargets.shift() : pickPropellerTarget(i);
-        effects.push({ kind: 'propeller', idx: i, target });
-        if (target != null) {
-          const r0 = Math.floor(target / 8), c0 = target % 8;
-          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const r = r0 + dr, cc = c0 + dc; if (inside(r, cc)) queue.push(idxAt(r, cc)); }
-        }
-      }
-      continue;
-    }
-    toClear.add(i);
-  }
-  // ordinary clears crack orthogonally adjacent locks
-  toClear.forEach(i => {
-    const r = Math.floor(i / 8), c = i % 8;
-    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => {
-      const rr = r + dr, cc = c + dc; if (!inside(rr, cc)) return;
-      const j = idxAt(rr, cc), lc = G.cells[j]; if (lc && lc.lockHP > 0) addLock(j, 1);
-    });
-  });
-  return { toClear, activated, effects, lockDamage };
-}
-function mostCommonColor() {
-  const cnt = new Array(6).fill(0);
-  for (let i = 0; i < CELL_COUNT; i++) { const c = G.cells[i]; if (isColor(c)) cnt[c.type]++; }
-  let best = 0; for (let k = 1; k < 6; k++) if (cnt[k] > cnt[best]) best = k;
-  return cnt[best] > 0 ? best : null;
-}
-async function runWave(info, res, chain, label = null) {
-  if (!G) return 0;
-  const { toClear, activated, effects, lockDamage } = res;
-  const removable = [...toClear].filter(i => G.cells[i] && G.cells[i].lockHP <= 0);
-  const board = $('#board');
-  if (board) removable.forEach(i => { const el = board.children[i]; if (el) el.classList.add('pop'); });
-  effects.forEach(e => {
-    if (e.kind === 'rocket') { fxBeam(e.idx, e.dir); sfx('rocket'); }
-    else if (e.kind === 'tnt') { fxBurst(e.idx, 'tnt'); sfx('tnt'); }
-    else if (e.kind === 'light') { fxLightFx(e.idx); sfx('light'); }
-    else if (e.kind === 'propeller') { fxFly(e.idx, e.target); fxBurst(e.target ?? e.idx, 'whirl'); sfx('propeller'); }
-  });
-  if (removable.length) emitSparks(removable, chain);
-  buzz(removable.length ? 12 : 24);
-  const crackedHit = removable.some(i => G.cells[i].cracked);
-  let broken = 0;
-  lockDamage.forEach((dmg, j) => {
-    const lc = G.cells[j]; if (!lc || lc.lockHP <= 0) return;
-    lc.lockHP = Math.max(0, lc.lockHP - dmg); lc.lockTimer = 0;
-    if (lc.lockHP <= 0) { broken++; floatAt(j, '破锁 +80', true); } else floatAt(j, '锁 -' + dmg);
-  });
-  const spawns = info && info.specials ? info.specials.map(s => ({ ...s })) : [];
-  let gain = removable.length * 55 * chain + activated.size * 100 + broken * 80 + (info && info.collapse.size ? 60 : 0) + spawns.length * 120 + (label && label.bonus || 0);
-  if (chain > 1) gain += 20 * chain;
-  G.score += gain; totalScoreAdd(gain); G.stats.maxChain = Math.max(G.stats.maxChain, chain);
-  if (gain) floatAt(removable[0] ?? 0, '+' + fmt(gain), gain >= 320);
-  removable.forEach(i => { if (G.cells[i]) G.cells[i] = null; });
-  for (let c = 0; c < 8; c++) {
-    let write = 7;
-    for (let r = 7; r >= 0; r--) {
-      const idx = idxAt(r, c);
-      if (G.cells[idx]) { if (write !== r) { G.cells[idxAt(write, c)] = G.cells[idx]; G.cells[idx] = null; } write--; }
-    }
-    while (write >= 0) { G.cells[idxAt(write, c)] = makeCell(); write--; }
-  }
-  spawns.forEach(sp => {
-    const c = G.cells[sp.idx]; if (c && c.lockHP <= 0) { c.special = sp.special; c.dir = sp.dir || null; if (sp.type != null) c.type = sp.type; c.lockTimer = 0; c.cracked = false; }
-  });
-  if (spawns.length) { G.sand = Math.min(9, G.sand + spawns.length); floatAt(spawns[0].idx, '时砂 +' + spawns.length, true); }
-  if (label) { banner(label.title, label.sub || '', label.cls || 'combo', 1300); }
-  else if (spawns.length) { const sp = spawns[0]; banner(SPECIAL_NAME[sp.special] + '就绪', (spawns.length > 1 ? spawns.length + ' 枚特殊棋子 · ' : '') + '再点一次引爆，或拖到相邻特殊棋子上组合', sp.special === 'light' ? 'gold' : 'combo', 1300); }
-  else if (broken) { banner('时间锁破碎', `破除 ${broken} 把 · +${broken * 80} 分`, 'gold', 900); sfx('lock'); }
-  else if (chain >= 2) { banner('连锁消除', `好运连连 ×${chain}`, '', 700); }
-  if (crackedHit) triggerFreeze();
-  renderBoard({ drop: true }); syncHUD();
-  await wait(280);
-  return gain;
-}
-function totalScoreAdd(_gain) { /* G.score already updated; hook kept for readability */ }
-
-/* ================= timers & freeze ================= */
-function triggerFreeze() {
-  if (!G || G.ended) return;
-  const now = performance.now();
-  G.freezeUntil = Math.max(now, G.freezeUntil) + 3000;
-  if (G._freezeStarted == null) G._freezeStarted = now;
-  G.stats.freezes++;
-  app.classList.add('frozen');
-  const hud = $('#freezeHud'); if (hud) hud.classList.add('show');
-  banner('时间冻结', '3.0 秒 · 在静止棋盘上随意交换', 'freeze', 1500);
-  sfx('freeze'); buzz(30); syncHUD();
-}
-function endFreeze() {
-  if (!G || G.freezeUntil === 0) return;
-  const wasEnded = G.ended;
-  G.freezeUntil = 0; G._freezeStarted = null;
-  app.classList.remove('frozen');
-  const hud = $('#freezeHud'); if (hud) hud.classList.remove('show');
-  if (state.screen === 'game' && !wasEnded) {
-    banner('时间恢复流动', '冻结期间的所有交换已结算', 'freeze', 1100);
-    syncHUD();
-    checkTurnEnd();
-  }
-}
-function updateFreezeHud(now) {
-  if (!G || state.screen !== 'game' || G.freezeUntil <= 0 || G.ended) return;
-  if (G.paused) return;
-  const left = G.freezeUntil - now;
-  if (left <= 0) { endFreeze(); return; }
-  const sec = document.getElementById('freezeSec'), bar = document.getElementById('freezeBar');
-  if (sec) sec.textContent = (left / 1000).toFixed(1) + 's';
-  if (bar) bar.style.width = Math.min(100, left / 3000 * 100) + '%';
-}
-let freezeRafRunning = false;
-function freezeLoop(now) {
-  if (!G) { freezeRafRunning = false; return; }
-  freezeRafRunning = true;
-  if (state.screen === 'game' && G.freezeUntil > 0 && !G.ended) updateFreezeHud(now || performance.now());
-  requestAnimationFrame(freezeLoop);
-}
-function tickTimedLocks() {
-  let changed = false;
-  for (let i = 0; i < CELL_COUNT; i++) {
-    const c = G.cells[i]; if (!c || c.lockHP <= 0 || c.lockTimer <= 0) continue;
-    c.lockTimer--;
-    if (c.lockTimer <= 0) { c.lockTimer = 0; c.lockHP = 0; c.cracked = true; changed = true; floatAt(i, '倒计时归零 · 化裂缝', true); }
-  }
-  return changed;
-}
-function checkTurnEnd() {
-  if (!G || G.ended) return false;
-  if (G.score >= G.target && locksLeft() === 0) { endGame('win'); return true; }
-  if (isFrozen()) return false;
-  if (G.movesLeft <= 0) { endGame('lose'); return true; }
-  if (!hasMove(G.cells)) { autoShuffleAfterDeadlock(); return false; }
-  return false;
-}
-async function autoShuffleAfterDeadlock() {
-  if (G.busy || G.ended) return;
-  G.busy = true; banner('没有可行交换', '嘀嗒帮你重排了宝石', '', 1200); await wait(520); shuffleCells(); renderBoard({ drop: true }); G.busy = false; syncHUD();
+  state.screen = 'game'; state.levelId = l.id; state.preGame = null;
+  state.overlay = null; state.overlayKind = null; state.result = null;
+  dragState = null; freezeWas = false; hintCache = '';
+  show();
+  musicSync();
+  const msg = `目标 ${fmt(l.target)} 分 · ${l.moves} 步${l.lockCount ? ` · 时间锁 ${l.lockCount}` : ''}${l.crystalCount ? ` · 晶体 ${l.crystalCount}` : ''}${l.sand ? ` · 时砂 ${l.sand}` : ''}`;
+  setTimeout(() => { if (G && G.levelId === l.id && state.screen === 'game' && !G.ended && !state.overlay) gameToast(msg, 2600); }, 280);
+  buzz(8);
 }
 
-/* ================= cascade resolution ================= */
-async function resolveLoop(spawnHint = null, initialInfo = null) {
-  let chain = 0, total = 0, anyFreeze = false;
-  let info = initialInfo || analyze(G.cells, spawnHint);
-  while (info) {
-    chain++;
-    const res = expandBlast(info.clearSet, {});
-    const gain = await runWave(info, res, chain, null);
-    total += gain;
-    if (G.freezeUntil > 0) anyFreeze = true;
-    info = analyze(G.cells, null);
-  }
-  return { chain, total, anyFreeze };
-}
-
-/* ================= swapping, detonating, combos ================= */
-async function fireCombo(a, b) {
-  const ca = G.cells[a], cb = G.cells[b]; const sa = ca.special, sb = cb.special;
-  const has = t => sa === t || sb === t;
-  let seeds = [a, b], opts = {}, title = '组合技', sub = '', bonus = 120;
-  if (sa === 'light' && sb === 'light') {
-    seeds = []; for (let i = 0; i < CELL_COUNT; i++) if (G.cells[i] && G.cells[i].lockHP <= 0) seeds.push(i);
-    title = '时空奇点'; sub = '双光球 · 全盘清除，时间锁受创'; bonus = 360;
-  } else if (has('light')) {
-    const other = sa === 'light' ? sb : sa; const col = mostCommonColor() ?? 0;
-    let n = 0;
-    for (let i = 0; i < CELL_COUNT; i++) {
-      const c = G.cells[i]; if (!c || c.lockHP > 0 || c.special || c.type !== col) continue;
-      c.special = other; c.dir = other === 'rocket' ? (n % 2 ? 'v' : 'h') : null;
-      seeds.push(i); n++;
-    }
-    title = '光球共鸣 · ' + SPECIAL_NAME[other]; sub = `${n} 枚${COLOR_NAME[col]}宝石变成${SPECIAL_NAME[other]}并连锁引爆`; bonus = 260;
-  } else if (sa === 'rocket' && sb === 'rocket') {
-    title = '十字爆破'; sub = '火箭 + 火箭 · 整行 + 整列同时清扫'; bonus = 140;
-  } else if (sa === 'tnt' && sb === 'tnt') {
-    title = '双重震爆'; sub = 'TNT + TNT · 两轮 5×5 大范围爆破'; bonus = 200;
-  } else if (sa === 'propeller' && sb === 'propeller') {
-    title = '双旋风暴'; sub = '螺旋桨 + 螺旋桨 · 两枚旋翼各横扫 3×3'; bonus = 200;
-    opts.propellerTargets = [pickPropellerTarget(a), pickPropellerTarget(b)];
-  } else if (has('rocket') && has('tnt')) {
-    title = '轨道轰炸'; sub = '火箭 + TNT · 轨道火力与范围爆破叠加'; bonus = 200;
-  } else if (has('propeller') && (has('rocket') || has('tnt'))) {
-    const other = sa === 'propeller' ? sb : sa; const propIdx = sa === 'propeller' ? a : b;
-    const target = pickPropellerTarget(propIdx);
-    opts.propellerTargets = [target];
-    if (other === 'rocket') {
-      for (let k = 0; k < 8; k++) { seeds.push(idxAt(Math.floor(target / 8), k), idxAt(k, target % 8)); }
-      title = '搭载火箭 · 十字风暴'; sub = '螺旋桨携带火箭飞向目标 · 在目标处绽放十字光束'; bonus = 220;
-    } else {
-      const r0 = Math.floor(target / 8), c0 = target % 8;
-      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const r = r0 + dr, cc = c0 + dc; if (inside(r, cc)) seeds.push(idxAt(r, cc)); }
-      title = '搭载 TNT · 轰炸风暴'; sub = '螺旋桨携带 TNT 飞向目标 · 在目标处引爆 5×5'; bonus = 220;
-    }
-  } else if (sa === 'rocket' && sb === 'tnt' || sa === 'tnt' && sb === 'rocket') {
-    title = '轨道轰炸'; sub = '火箭 + TNT · 轨道火力与范围爆破叠加'; bonus = 200;
-  }
-  const res = expandBlast(seeds, opts);
-  await runWave(null, res, 1, { title, sub, cls: 'combo', bonus });
-  G.sand = Math.min(9, G.sand + 1);
-  await resolveLoop(null);
-}
-async function attemptSwap(a, b) {
-  if (!G || G.busy || G.ended || G.paused || rewinding) return;
-  if (!adjacent(a, b) || !G.cells[a] || !G.cells[b]) return;
-  if (G.cells[a].lockHP > 0 || G.cells[b].lockHP > 0) { shakeCell(a); gameToast('时间锁固定住了方块 · 先消除它旁边的方块'); return; }
-  G.busy = true; G.selected = null; G.toolMode = null;
-  const before = snapshot();
-  const frozen = isFrozen();
-  [G.cells[a], G.cells[b]] = [G.cells[b], G.cells[a]];
-  renderBoard();
-  sfx('swap'); buzz(6);
-  const ca = G.cells[a], cb = G.cells[b], sa = ca.special, sb = cb.special;
-  const both = !!sa && !!sb;
-  const lightOrd = (sa === 'light' && !sb && cb.type != null) || (sb === 'light' && !sa && ca.type != null);
-  const info = analyze(G.cells, b);
-  if (!both && !lightOrd && !info) {
-    await wait(130);
-    [G.cells[a], G.cells[b]] = [G.cells[b], G.cells[a]];
-    renderBoard(); shakeCell(a); shakeCell(b); sfx('bad');
-    gameToast('这样换不出匹配 · 试试把特殊棋子拖到相邻特殊棋子上');
-    G.busy = false; syncHUD(); return;
-  }
-  if (!frozen) {
-    G.history.push(before); if (G.history.length > 24) G.history.shift();
-    G.movesLeft = Math.max(0, G.movesLeft - 1);
-    tickTimedLocks();
-    syncHUD();
-  }
-  await wait(100);
-  if (both) {
-    await fireCombo(a, b);
-  } else if (lightOrd) {
-    const lightIdx = sa === 'light' ? a : b; const ordIdx = sa === 'light' ? b : a;
-    const color = G.cells[ordIdx].type;
-    const seeds = [lightIdx];
-    for (let j = 0; j < CELL_COUNT; j++) { const x = G.cells[j]; if (x && x.lockHP <= 0 && !x.special && x.type === color) seeds.push(j); }
-    const res = expandBlast(seeds, { lightColor: color });
-    await runWave(null, res, 1, { title: '光能汲取', sub: `清除盘面全部 ${COLOR_NAME[color]} 宝石`, cls: 'combo', bonus: 80 });
-    await resolveLoop(null);
-  } else if (info) {
-    await resolveLoop(b, info);
-  }
-  G.busy = false;
-  syncHUD();
-  if (!frozen) checkTurnEnd();
-  else if (G.freezeUntil <= performance.now()) updateFreezeHud(performance.now());
-}
-async function detonateAt(i) {
-  if (!G || G.busy || G.ended || G.paused || rewinding) return;
-  const c = G.cells[i]; if (!c || !c.special || c.lockHP > 0) return;
-  G.busy = true; G.selected = null; G.toolMode = null;
-  const frozen = isFrozen();
-  if (!frozen) {
-    G.history.push(snapshot()); if (G.history.length > 24) G.history.shift();
-    G.movesLeft = Math.max(0, G.movesLeft - 1); tickTimedLocks(); syncHUD();
-  }
-  const name = SPECIAL_NAME[c.special];
-  const res = expandBlast([i], {});
-  await runWave(null, res, 1, { title: '引爆 · ' + name, sub: c.special === 'light' ? '清空盘面数量最多的颜色' : (frozen ? '冻结中引爆 · 不消耗步数' : '消耗 1 步，触发特殊效果'), cls: 'combo', bonus: 0 });
-  await resolveLoop(null);
-  G.busy = false; syncHUD();
-  if (!frozen) checkTurnEnd();
-  else if (G.freezeUntil <= performance.now()) updateFreezeHud(performance.now());
-}
-
-/* ---------- tools ---------- */
-function pickBooster(kind) {
-  if (!G || G.busy || G.ended || G.paused || rewinding) return;
-  if (isFrozen()) { gameToast('时间冻结中，等恢复流动后再用道具'); return; }
-  if (G.tools[kind] <= 0) { gameToast('本关的这个道具已经用掉了'); return; }
-  if (G.movesLeft <= 0) { gameToast('步数已经用完了'); return; }
-  if (kind === 'shuffle') { doShuffleTool(); return; }
-  G.toolMode = G.toolMode === kind ? null : kind; G.selected = null;
-  syncHUD(); sfx('click');
-  if (G.toolMode === 'col') gameToast('清列已就绪 · 点击棋盘上任意方块，清除那一整列');
-  else if (G.toolMode === 'row') gameToast('清行已就绪 · 点击棋盘上任意方块，清除那一整行');
-  if (G.toolMode) { banner(kind === 'col' ? '清列 · 选择一列' : '清行 · 选择一行', '点击棋盘 · 消耗 1 步', '', 1100); }
-}
-function shuffleCells() {
-  for (let attempt = 0; attempt < 120; attempt++) {
-    const idxs = []; for (let i = 0; i < CELL_COUNT; i++) if (G.cells[i] && G.cells[i].lockHP <= 0) idxs.push(i);
-    const pool = idxs.map(i => G.cells[i]);
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const backup = G.cells.map(c => c ? { ...c } : c);
-    idxs.forEach((idx, k) => { G.cells[idx] = pool[k]; });
-    if (!quickMatch(G.cells) && !has2x2(G.cells) && hasMove(G.cells)) return true;
-    G.cells = backup;
-  }
-  const idxs = []; for (let i = 0; i < CELL_COUNT; i++) if (G.cells[i] && G.cells[i].lockHP <= 0) idxs.push(i);
-  const pool = idxs.map(i => G.cells[i]);
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  idxs.forEach((idx, k) => { G.cells[idx] = pool[k]; });
-  return false;
-}
-async function doShuffleTool() {
-  if (G.busy || G.ended) return;
-  G.busy = true; G.tools.shuffle--; G.selected = null; G.toolMode = null;
-  const board = $('#board'); if (board) board.animate([{ transform: 'rotate(0) scale(1)', opacity: 1 }, { transform: 'rotate(6deg) scale(.94)', opacity: .55 }, { transform: 'rotate(-4deg) scale(.97)', opacity: .7 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'ease-in-out' });
-  sfx('rewindEnd'); await wait(210); shuffleCells(); renderBoard({ drop: true }); syncHUD();
-  await wait(260); G.busy = false;
-  banner('洗牌', '重排全部棋子 · 保留特殊棋子与时间锁', '', 900);
-  checkTurnEnd();
-}
-async function executeLineTool(clickedIdx) {
-  if (!G || G.busy || G.ended || G.paused || rewinding || !G.toolMode) return;
-  if (isFrozen()) { gameToast('时间冻结中，等恢复流动后再用道具'); return; }
-  const kind = G.toolMode; if (G.tools[kind] <= 0 || G.movesLeft <= 0) { G.toolMode = null; syncHUD(); return; }
-  G.busy = true; G.selected = null; G.toolMode = null;
-  const before = snapshot();
-  const r0 = Math.floor(clickedIdx / 8), c0 = clickedIdx % 8;
-  const seeds = [];
-  for (let k = 0; k < 8; k++) seeds.push(kind === 'col' ? idxAt(k, c0) : idxAt(r0, k));
-  G.tools[kind]--; G.history.push(before); if (G.history.length > 24) G.history.shift();
-  G.movesLeft = Math.max(0, G.movesLeft - 1);
-  fxBeam(clickedIdx, kind === 'col' ? 'v' : 'h'); sfx(kind === 'col' ? 'freeze' : 'swap'); buzz(20);
-  const res = expandBlast(seeds, {});
-  await runWave(null, res, 1, null);
-  await resolveLoop(null);
-  G.busy = false; syncHUD();
-  if (!isFrozen()) checkTurnEnd(); else if (G.freezeUntil <= performance.now()) updateFreezeHud(performance.now());
-}
-
-/* ---------- rewind ---------- */
-function addCracks(n) {
-  let added = 0;
-  for (let k = 0; k < n; k++) {
-    for (let tryN = 0; tryN < 120; tryN++) {
-      const i = Math.floor(Math.random() * CELL_COUNT), c = G.cells[i];
-      if (c && c.lockHP <= 0 && !c.cracked) { c.cracked = true; added++; break; }
-    }
-  }
-  return added;
-}
-async function doRewind() {
-  if (!G || rewinding) return;
-  if (G.busy) { gameToast('等这一步结算完再倒带'); return; }
-  if (isFrozen()) { gameToast('时间冻结中无法倒带 · 先享受这 3 秒'); return; }
-  if (G.sand <= 0) { gameToast('时砂不够了 · 消除晶体或通关补充'); sfx('bad'); return; }
-  if (!G.history.length) { gameToast('还没有可以倒带的这一步'); sfx('bad'); return; }
-  closeOverlay(); state.result = null; G.result = null; G.paused = false;
-  rewinding = true; G.busy = true; G.ended = false; G.selected = null; G.toolMode = null;
-  G.sand = Math.max(0, G.sand - 1); G.stats.rewinds++; G.rewindChain = Math.min(3, G.rewindChain + 1);
-  const fx = $('#rewindFx'); app.classList.add('rewinding'); if (fx) fx.classList.add('on');
-  sfx('rewind'); buzz(35);
-  await wait(580);
-  const snap = G.history.pop(); if (snap) restoreSnapshot(snap);
-  const added = addCracks(G.rewindChain);
-  app.classList.remove('rewinding'); if (fx) fx.classList.remove('on');
-  rewinding = false; G.busy = false;
-  renderBoard({ drop: true }); syncHUD();
-  banner('分支已改写', `连续倒带 ×${G.rewindChain} · 裂缝 +${added}`, 'pink', 1400);
-  sfx('rewindEnd');
-}
-
-/* ---------- end / overlays ---------- */
-function endGame(result) {
-  if (!G || G.ended) return;
-  G.ended = true; G.result = result; G.busy = false; state.result = result;
-  document.querySelectorAll('.booster').forEach(b => b.classList.remove('armed'));
-  const stats = getStats(); stats.games++; if (result === 'win') stats.wins++; stats.best = Math.max(stats.best || 0, G.score); stats.bestChain = Math.max(stats.bestChain || 0, G.stats.maxChain); stats.rewinds = (stats.rewinds || 0) + G.stats.rewinds; saveStats(stats);
-  recordOutcome(result);
-  if (result === 'win') { sfx('win'); buzz([20, 40, 30]); } else { sfx('lose'); }
-  setTimeout(() => { if (state.screen === 'game' && !overlayOpen()) showResult(result); }, 520);
-}
-function overlayOpen() { return !!app.querySelector('.overlay'); }
-function closeOverlay() { app.querySelectorAll('.overlay').forEach(el => el.remove()); }
-function openOverlay(html, cls = '') { closeOverlay(); const wrap = document.createElement('div'); wrap.className = 'overlay ' + cls; wrap.innerHTML = html; app.appendChild(wrap); }
-function goalChips() {
-  const chips = [`<span class="goal-chip ${G.score >= G.target ? '' : 'miss'}">分数 ${fmt(G.score)} / ${fmt(G.target)}</span>`, `<span class="goal-chip ${locksLeft() === 0 ? '' : 'miss'}">时间锁 ${locksLeft() === 0 ? '已清空' : '剩 ' + locksLeft()}</span>`];
-  return `<div class="goal-chips">${chips.join('')}</div>`;
-}
-function showResult(result) {
-  if (!G) return;
-  const win = result === 'win';
-  if (win) {
-    const left = G.movesLeft, stars = left >= 8 ? 3 : left >= 3 ? 2 : 1;
-    openOverlay(`<div class="sheet result-sheet">
-      <div class="result-badge">${win ? '🏆' : ''}</div>
-      <div class="kicker">TIMELINE STABILIZED</div>
-      <h2>时间线收束</h2>
-      <div class="result-level">第 ${G.level} 关 · ${G.info.name} · 完成</div>
-      <div class="result-stars">${[1, 2, 3].map(k => `<span class="${k <= stars ? '' : 'off'}">★</span>`).join('')}</div>
-      <div class="result-grid">
-        <div class="result-stat"><small>最终得分</small><b>${fmt(G.score)}</b></div>
-        <div class="result-stat"><small>使用步数</small><b>${G.info.moves - G.movesLeft} / ${G.info.moves}</b></div>
-        <div class="result-stat"><small>剩余时砂</small><b>${G.sand}</b></div>
-        <div class="result-stat"><small>倒带次数</small><b>${G.stats.rewinds}</b></div>
-        <div class="result-stat"><small>时停次数</small><b>${G.stats.freezes}</b></div>
-        <div class="result-stat"><small>最高连锁</small><b>×${G.stats.maxChain || 1}</b></div>
-      </div>
-      ${goalChips()}
-      <div class="sheet-actions"><button class="btn-gold" data-act="replay"><span class="tri"></span>再玩一次</button><button class="btn-ghost" data-act="to-map">回到地图</button></div>
-      <div class="result-tip">下一关还在打造中 · 这次体验主要看界面与手感，欢迎多试几次倒带。</div>
-    </div>`);
-  } else {
-    openOverlay(`<div class="sheet result-sheet">
-      <div class="result-badge lose">⏳</div>
-      <div class="kicker">TIMELINE COLLAPSED</div>
-      <h2>步数用完了</h2>
-      <div class="result-level">第 ${G.level} 关 · ${G.info.name} · 差一点点</div>
-      <div class="result-grid">
-        <div class="result-stat"><small>最终得分</small><b>${fmt(G.score)}</b></div>
-        <div class="result-stat"><small>倒带次数</small><b>${G.stats.rewinds}</b></div>
-        <div class="result-stat"><small>剩余时砂</small><b>${G.sand}</b></div>
-      </div>
-      ${goalChips()}
-      <div class="sheet-actions">${G.history.length > 0 && G.sand > 0 ? `<button class="btn-gold" data-act="rewind-lose"><span class="rw">◀◀</span>倒带重来 · 1 时砂</button>` : `<button class="btn-gold" data-act="replay"><span class="tri"></span>再来一局</button>`}</div>
-      <div class="sheet-actions">${G.history.length > 0 && G.sand > 0 ? '<button class="btn-ghost" data-act="replay">重新开始</button>' : ''}<button class="btn-ghost" data-act="to-map">回到地图</button></div>
-      <div class="result-tip">${G.history.length > 0 && G.sand > 0 ? '离胜利只差一步？花 1 枚时砂回到上一步，换一种走法。' : '你已经看见了结局——倒带不是认输，是提前知道了答案。'}</div>
-    </div>`);
-  }
-}
-
-/* ---------- overlays: pause / help / tutorial / settings ---------- */
-function openPause() {
-  if (!G || G.ended || rewinding) return;
-  G.paused = true; G.pauseStart = performance.now();
-  openOverlay(`<div class="sheet">
-    <div class="kicker">PAUSED</div><h2>时间暂停</h2><p class="sub">第 ${G.level} 关 · ${G.info.name} · 喘口气再继续</p>
-    <div class="login-card" style="margin-top:0;padding:6px 14px;box-shadow:none;background:#faf8ff">
-      <div class="set-row"><div><b>音效</b><small>合成音效 · 点击即时生效</small></div><button class="switch ${state.sound ? 'on' : ''}" data-act="toggle-sound"></button></div>
-      <div class="set-row" style="border-bottom:0"><div><b>触感反馈</b><small>支持振动的设备上轻震</small></div><button class="switch ${state.haptic ? 'on' : ''}" data-act="toggle-haptic"></button></div>
-    </div>
-    <div class="sheet-actions"><button class="btn-gold" data-act="resume"><span class="tri"></span>继续挑战</button></div>
-    <div class="sheet-actions"><button class="btn-ghost" data-act="replay">重新开始</button><button class="btn-ghost" data-act="to-map">回到地图</button></div>
-  </div>`);
-}
-function resumeGame() {
-  closeOverlay();
-  if (G && G.paused) { if (G.freezeUntil > 0) G.freezeUntil += performance.now() - G.pauseStart; G.paused = false; }
-}
-function helpSheetHTML() {
-  const items = [
-    ['交换与消除', '拖动或点击两颗相邻宝石交换。横竖三个同色即可消除；连锁消除会提高倍率。'],
-    ['倒带 = 花 1 时砂', '按右上角「倒带」（或 Z）回到上一步：分数、剩余步数、方块位置全部回退。倒带后换个走法，就是另一条时间线。'],
-    ['时间裂缝', '每连续倒带一次，棋盘上叠加裂缝：第一次 1 个、第二次 2 个、第三次 3 个（最多 3 个）。裂缝不会自己消失。'],
-    ['冻结时间 3 秒', '消除带裂缝的宝石，时间立刻冻结 3 秒。倒计时内任意交换相邻宝石、不消耗步数；归零后所有结算继续。'],
-    ['时间锁 · 路障', '锁住的方块不能交换、也不参与消除。消除它上下左右的方块可以震裂它，耐久归零即破碎。带红圈倒计时的锁，每完成一次有效交换倒计时 -1，归零会变成带裂缝的普通宝石。'],
-    ['特殊棋子 · 怎么生成', '四连同色（横 / 竖）→ 火箭，清除整行或整列（竖向指向）；同色 2×2 → 螺旋桨；L / T 交叉（同时 3×3 塌缩）→ TNT；五连直线 → 光球。每生成 1 枚特殊棋子，补充 1 枚时砂（上限 9）。'],
-    ['引爆与互换', '生成的特殊棋子保留在棋盘上：<b>再点一次</b>即可消耗 1 步引爆；也可以把它拖到相邻的特殊棋子上触发组合。光球拖到任意普通宝石上，会清除该颜色并消耗光球。'],
-    ['组合 · 火箭 / TNT / 螺旋桨', '火箭+火箭：整行+整列十字；火箭+TNT：轨道轰炸；TNT+TNT：双重 5×5；螺旋桨+螺旋桨：两轮 3×3；螺旋桨+火箭/TNT：携带到随机目标处引爆；光球+任意特殊：把盘面最多的颜色全部变成该特殊并连锁引爆；光球+光球：全盘清除并重创所有时间锁。'],
-    ['道具 · 洗牌 / 清列 / 清行', '每关各 1 次。洗牌免费重排棋盘，不消耗步数；清列 / 清行消耗 1 步，直接清除整列 / 整行，也会震裂线上的锁。'],
-  ];
-  return items.map((it, i) => `<div class="info-sec"><span class="info-num">${String(i + 1).padStart(2, '0')}</span><div><b>${it[0]}</b><p>${it[1]}</p></div></div>`).join('');
-}
-function openHelp() {
-  openOverlay(`<div class="sheet">
-    <button class="sheet-x" data-overlay-close aria-label="关闭">×</button>
-    <div class="kicker">HOW TO PLAY</div><h2>玩法 / 机制</h2><p class="sub">目标：在步数耗尽前达到目标分数，并清除所有时间锁。</p>
-    ${helpSheetHTML()}
-    <div class="sheet-actions"><button class="btn-gold" data-overlay-close>知道了，去试试 <span class="tri"></span></button></div>
-  </div>`);
-}
-function openTutorial() {
-  if (G && !G.ended) G.paused = true, G.pauseStart = performance.now();
-  openOverlay(`<div class="sheet">
-    <button class="sheet-x" data-overlay-close aria-label="关闭">×</button>
-    <div class="coach" style="margin-top:4px">${mascot()}<div><b>我是时钟精灵「嘀嗒」</b><p>30 秒带你熟悉时砂王庭的三件事：交换、倒带、冻结。</p></div></div>
-    <div class="info-sec"><span class="info-num">01</span><div><b>滑动两颗相邻宝石</b><p>三同色消除。四连生成火箭，2×2 生成螺旋桨，L / T 生成 TNT，五连生成光球——每种特殊棋子都有酷炫的连锁效果。</p></div></div>
-    <div class="info-sec"><span class="info-num">02</span><div><b>倒带是资源，不是免费撤销</b><p>点右上角「倒带」消耗 1 枚时砂，回到上一步并可以换个走法。连续倒带会留下时间裂缝。</p></div></div>
-    <div class="info-sec"><span class="info-num">03</span><div><b>消除裂缝宝石 → 冻结 3 秒</b><p>冻结期间任意交换相邻宝石，不消耗步数。用这个空档拆掉时间锁，分数达标就能收束时间线。</p></div></div>
-    <div class="info-sec"><span class="info-num">04</span><div><b>引爆与组合技</b><p>再点一次特殊棋子即可引爆；把两枚相邻特殊棋子互换会触发连携：火箭×火箭是十字爆破，TNT×TNT 是双重震爆，光球×任意特殊会把整盘同色宝石变成特殊棋子一起炸开。</p></div></div>
-    <div class="sheet-actions"><button class="btn-gold" data-act="tutorial-go"><span class="tri"></span>去地图试试</button></div>
-  </div>`);
-}
-function openSettings() {
-  openOverlay(`<div class="sheet">
-    <button class="sheet-x" data-overlay-close aria-label="关闭">×</button>
-    <div class="kicker">SETTINGS</div><h2>设置</h2><p class="sub">本机预览设置 · 不会上传任何数据</p>
-    <div class="login-card" style="margin-top:0;padding:6px 14px;box-shadow:none;background:#faf8ff">
-      <div class="set-row"><div><b>音效</b><small>合成音效 · 即时生效</small></div><button class="switch ${state.sound ? 'on' : ''}" data-act="toggle-sound"></button></div>
-      <div class="set-row" style="border-bottom:0"><div><b>触感反馈</b><small>支持振动的设备上轻震</small></div><button class="switch ${state.haptic ? 'on' : ''}" data-act="toggle-haptic"></button></div>
-    </div>
-    <div class="sheet-actions"><button class="btn-gold" data-overlay-close>完成</button></div>
-  </div>`);
-}
-function resetProgress() {
-  try { localStorage.removeItem('rw_preview_aura'); localStorage.removeItem('rw_preview_stats'); localStorage.removeItem('rw_preview_profile'); } catch (e) {}
-  state.name = '时之旅人'; state.sound = true; state.haptic = true; state.result = null;
-  if (G) { G.ended = true; G = null; }
-  closeOverlay(); toast('本机进度已重置'); go('login');
-}
-
-/* ---------- navigation ---------- */
-function render() {
-  closeOverlay(); app.className = 'app';
-  if (state.screen === 'game' && G) { syncSide(); return; }
-  if (state.screen === 'pregame') { renderPreGame(state.pendingLevel || 8); return; }
+/* ---------- 界面切换 ---------- */
+function show() {
+  if (!app) return;
   let html = '';
   if (state.screen === 'login') html = renderLogin();
   else if (state.screen === 'home') html = renderHome();
   else if (state.screen === 'map') html = renderMap();
   else if (state.screen === 'profile') html = renderProfile();
-  else html = renderHome();
-  app.innerHTML = html; syncSide();
-  if (state.screen === 'login') { const inp = $('#loginName'); if (inp) inp.addEventListener('input', () => { state.name = (inp.value.trim() || '时之旅人').slice(0, 10); }); }
+  else if (state.screen === 'game') html = gameScreenHTML();
+  if (state.preGame != null) html += renderPreGame(state.preGame);
+  html += `<div class="overlay" id="overlay" style="display:none"></div>`;
+  app.innerHTML = html;
+  app.classList.remove('rewinding');
+  app.classList.toggle('frozen', state.screen === 'game' && isFrozen());
+  $$('#jump button').forEach(b => b.classList.toggle('active', b.dataset.jump === (state.preGame != null ? 'pregame' : state.screen)));
+  if (state.screen === 'game') {
+    attachBoard(); renderBoard(); syncHUD(); updateHint();
+  }
+  if (state.screen === 'map') {
+    requestAnimationFrame(() => {
+      const wrap = $('#mapScroll'), cur = $('.map-node.current');
+      if (!wrap || !cur) return;
+      const wr = wrap.getBoundingClientRect(), cr = cur.getBoundingClientRect();
+      wrap.scrollTop = Math.max(0, wrap.scrollTop + (cr.top - wr.top) - wrap.clientHeight * 0.34);
+    });
+  }
+  renderOverlay();
+  fitStage();
+  musicSync();
+}
+
+/* ---------- 帧循环：冻结倒计时 HUD ---------- */
+let freezeWas = false;
+function updateFreezeHud(fr) {
+  if (app) app.classList.toggle('frozen', fr);
+  const hud = $('#freezeHud'); if (!hud) return;
+  hud.classList.toggle('show', fr);
+  if (fr) {
+    const left = freezeLeft();
+    const num = $('#freezeNum'); if (num) num.textContent = (left / 1000).toFixed(1) + 's';
+    const bar = $('#freezeBar'); if (bar) bar.style.width = Math.min(100, left / FREEZE_MS * 100).toFixed(1) + '%';
+  }
+}
+function onFreezeEnded() {
+  if (!G || G.ended || state.screen !== 'game') return;
+  if (G.paused) return;
+  sfx('freezeEnd');
+  if (!G.busy) {
+    if (locksLeft() === 0 && G.score >= G.target && G.crystalMask.size === 0) { checkTurnEnd(); return; }
+    if (G.movesLeft <= 0) { checkTurnEnd(); return; }
+    banner('时间恢复流动', '冻结结束 · 继续冲刺目标', 'freeze', 1100);
+    updateHint(); syncHUD();
+  }
+}
+function frame() {
+  if (G && state.screen === 'game' && !G.ended) {
+    const fr = isFrozen() && !G.paused;
+    updateFreezeHud(fr);
+    if (fr) freezeWas = true;
+    else if (freezeWas) { freezeWas = false; onFreezeEnded(); }
+    const rb = $('#rewindBtn'); if (rb) rb.classList.toggle('off', !canRewind());
+    const sb = $('#sandLeft'); if (sb && sb.textContent !== String(G.sand)) sb.textContent = G.sand;
+  } else if (freezeWas) {
+    freezeWas = false;
+    if (app) app.classList.remove('frozen');
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 设置 / 导航 ---------- */
+function toggleSetting(key) {
+  if (key === 'music') setSoundSetting('music', !P.music);
+  else if (key === 'sound') setSoundSetting('sound', !P.sound);
+  else if (key === 'haptics') { P.haptics = !P.haptics; saveProgress(); if (P.haptics) buzz(16); }
+  document.querySelectorAll(`[data-toggle="${key}"]`).forEach(b => {
+    const on = !!P[key];
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on));
+  });
 }
 function go(screen) {
-  if (state.screen === 'game' && G && !G.ended) { /* leaving via sidebar ends the preview round silently */ G = null; }
-  state.screen = screen; state.result = null; render();
-}
-function openPreGame(id) {
-  state.pgReturn = state.screen === 'game' || state.screen === 'pregame' ? 'map' : state.screen;
+  if (screen === 'game') { startGame(currentLevelId(), true); return; }
   if (state.screen === 'game' && G && !G.ended) G = null;
-  state.pendingLevel = id; renderPreGame(id);
-  app.querySelector('.pregame').style.position = 'absolute';
-  syncSide();
+  state.screen = screen; state.preGame = null; state.overlay = null; state.overlayKind = null; state.result = null;
+  show();
+  sfx('click');
 }
-function closePreGame() { go(state.pgReturn || 'map'); }
-function syncSide() {
-  const active = state.screen === 'game' ? 'game' : state.screen === 'pregame' ? 'pregame' : state.screen;
-  document.querySelectorAll('#jump button').forEach(b => b.classList.toggle('active', b.dataset.jump === active));
-}
-function startFromPreGame() { startGame(state.pendingLevel || 8); }
-function replay() { const id = G ? G.level : (state.pendingLevel || 8); startGame(id); }
-function toMap() { if (G) G = null; go('map'); }
-
-/* ---------- events ---------- */
-app.addEventListener('click', e => {
-  const jump = e.target.closest('[data-jump]');
-  if (jump) { sfx('click'); go(jump.dataset.jump); return; }
-  const node = e.target.closest('[data-node]');
-  if (node) {
-    const n = NODES.find(x => x.id === +node.dataset.node); if (!n) return;
-    if (n.state === 'locked') { sfx('bad'); toast('先通过上一关，才能改写这一段记忆'); return; }
-    sfx('click'); openPreGame(n.id); return;
-  }
-  const tool = e.target.closest('[data-tool]');
-  if (tool) { pickBooster(tool.dataset.tool); return; }
-  const act = e.target.closest('[data-act]');
-  if (act) {
-    const a = act.dataset.act;
-    if (a === 'login') {
-      const inp = $('#loginName'); if (inp && inp.value.trim()) state.name = inp.value.trim().slice(0, 10);
-      saveProfile(); sfx('click'); go('home'); return;
-    }
-    if (a === 'continue') { sfx('click'); openPreGame(8); return; }
-    if (a === 'close-pg') { sfx('click'); closePreGame(); return; }
-    if (a === 'start-level') { sfx('click'); startFromPreGame(); return; }
-    if (a === 'help') { openHelp(); return; }
-    if (a === 'tutorial') { openTutorial(); return; }
-    if (a === 'tutorial-go') { closeOverlay(); if (G) G.paused = false; go('map'); return; }
-    if (a === 'settings') { openSettings(); return; }
-    if (a === 'pause') { openPause(); return; }
-    if (a === 'resume') { resumeGame(); return; }
-    if (a === 'rewind') { doRewind(); return; }
-    if (a === 'replay') { sfx('click'); if (G) G.paused = false; replay(); return; }
-    if (a === 'to-map') { closeOverlay(); if (G) G.ended = true; toMap(); return; }
-    if (a === 'rewind-lose') { const snapOk = G && G.history.length > 0; G.ended = false; G.result = null; state.result = null; closeOverlay(); if (snapOk) { G.busy = false; doRewind(); } return; }
-    if (a === 'toggle-sound') { state.sound = !state.sound; saveProfile(); const sw = act.closest('.set-row')?.querySelector('.switch'); if (sw) sw.classList.toggle('on', state.sound); if (state.sound) sfx('click'); return; }
-    if (a === 'toggle-haptic') { state.haptic = !state.haptic; saveProfile(); act.classList.toggle('on', state.haptic); buzz(15); return; }
-    if (a === 'reset-progress') { resetProgress(); return; }
-  }
-  const oc = e.target.closest('[data-overlay-close]');
-  if (oc) {
-    const wasPaused = G && G.paused && state.screen === 'game';
-    if (wasPaused) { resumeGame(); } else { closeOverlay(); if (state.screen === 'pregame' && oc.classList.contains('sheet-x')) {} }
+function handleJump(key) {
+  if (key === 'login') { go('login'); return; }
+  if (key === 'game') { startGame(currentLevelId(), true); return; }
+  if (key === 'pregame') {
+    if (state.screen === 'game' && G && !G.ended) G = null;
+    state.screen = state.screen === 'game' || state.screen === 'login' ? 'map' : state.screen;
+    state.overlay = null; state.overlayKind = null; state.result = null;
+    state.preGame = currentLevelId();
+    show(); sfx('open');
     return;
   }
-});
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    const ov = app.querySelector('.overlay');
-    if (ov) { const wasPaused = G && G.paused && state.screen === 'game'; if (wasPaused) resumeGame(); else closeOverlay(); }
-    else if (state.screen === 'pregame') closePreGame();
-  }
-  if ((e.key === 'z' || e.key === 'Z') && state.screen === 'game') doRewind();
-  if ((e.key === 'p' || e.key === 'P') && state.screen === 'game' && G && !G.ended) { if (G.paused) resumeGame(); else openPause(); }
-});
-$('#jump').addEventListener('click', e => {
-  const b = e.target.closest('[data-jump]'); if (!b) return;
-  const k = b.dataset.jump; sfx('click');
-  if (k === 'pregame') { if (state.screen === 'game' && G && !G.ended) G = null; state.pgReturn = 'home'; state.pendingLevel = 8; state.screen = 'pregame'; renderPreGame(8); syncSide(); return; }
-  if (k === 'game') { startGame(8); return; }
-  go(k);
-});
-
-/* ---------- responsive stage scaling ---------- */
-function fitStage() {
-  const wrap = $('#stageWrap');
-  const w = window.innerWidth, h = window.innerHeight;
-  const framed = w >= 560;
-  document.body.classList.toggle('unframed', !framed);
-  if (!framed) {
-    wrap.style.transform = 'none'; wrap.style.width = '390px'; wrap.style.height = '844px';
-    const sc = Math.min(w / 390, h / 844);
-    document.documentElement.style.setProperty('--scale', '1');
-    wrap.style.transform = `scale(${sc})`;
-    wrap.style.width = '390px'; wrap.style.height = '844px';
-    wrap.style.flex = 'none';
-    // keep layout centered in small viewports
-    document.querySelector('.desktop-layout').style.padding = '0';
-    document.querySelector('.desktop-layout').style.width = (390 * sc) + 'px';
-    document.querySelector('.desktop-layout').style.height = (844 * sc) + 'px';
-    document.querySelector('.desktop-layout').style.margin = 'auto';
-    document.querySelector('.desktop-layout').style.position = 'absolute';
-    document.querySelector('.desktop-layout').style.left = '50%'; document.querySelector('.desktop-layout').style.top = '50%';
-    document.querySelector('.desktop-layout').style.transform = 'translate(-50%,-50%)';
-    wrap.style.transformOrigin = 'center center';
-    wrap.style.position = 'absolute'; wrap.style.left = '50%'; wrap.style.top = '50%'; wrap.style.transform = `translate(-50%,-50%) scale(${sc})`;
-    wrap.style.transformOrigin = 'center center';
-  } else {
-    const sideW = w >= 1100 ? 322 + 46 : 0;
-    const availW = Math.min(880 - sideW, w - 60);
-    const sc = Math.min((h - 34) / 844, (w - sideW - 70) / 390, 1.02);
-    wrap.style.position = 'relative'; wrap.style.left = 'auto'; wrap.style.top = 'auto'; wrap.style.transform = `scale(${sc})`; wrap.style.transformOrigin = 'center center';
-    // reserve layout space after transform
-    wrap.style.margin = `${(844 * sc - 844) / 2}px ${(390 * sc - 390) / 2}px`;
-    const dl = document.querySelector('.desktop-layout'); dl.style.cssText = '';
-    wrap.style.transform = `scale(${sc})`;
+  if (key === 'home' || key === 'map' || key === 'profile') go(key);
+}
+function submitLogin() {
+  const nameEl = $('#loginName'), emailEl = $('#loginEmail');
+  if (nameEl) P.name = nameEl.value.trim().slice(0, 16);
+  if (emailEl) P.email = emailEl.value.trim().slice(0, 40);
+  P.entered = true;
+  saveProgress();
+  state.screen = 'home'; state.preGame = null; state.overlay = null; state.result = null;
+  show();
+  audioUnlock();
+  sfx('click'); sfx('win', { soft: true }); buzz(12);
+}
+function onAction(act, el) {
+  switch (act) {
+    case 'login': submitLogin(); break;
+    case 'continue': audioUnlock(); state.preGame = currentLevelId(); sfx('open'); show(); break;
+    case 'tutorial': openOverlay('tutorial'); break;
+    case 'tutorial-go':
+      P.tutSeen = true; saveProgress();
+      if (state.screen === 'game' && G && !G.ended) G = null;
+      state.overlay = null; state.overlayKind = null; state.preGame = null; state.result = null;
+      state.screen = 'map';
+      show(); sfx('click');
+      break;
+    case 'help': openOverlay('help'); break;
+    case 'settings': openOverlay('settings'); break;
+    case 'close-pg': state.preGame = null; show(); sfx('close'); break;
+    case 'start-level': {
+      const id = state.preGame != null ? state.preGame : currentLevelId();
+      state.preGame = null; state.overlay = null;
+      startGame(id, true);
+      break;
+    }
+    case 'pause': openOverlay('pause'); break;
+    case 'resume': closeOverlay(); break;
+    case 'rewind': doRewind(); break;
+    case 'replay': {
+      const id = (state.result && state.result.id) || (G && G.levelId) || currentLevelId();
+      state.overlay = null; state.overlayKind = null; state.result = null;
+      startGame(id, true);
+      break;
+    }
+    case 'to-map': {
+      if (G && state.screen === 'game' && !G.ended) G = null;
+      state.overlay = null; state.overlayKind = null; state.result = null; state.preGame = null;
+      state.screen = 'map';
+      show(); sfx('close');
+      break;
+    }
+    case 'next': {
+      const r = state.result;
+      state.overlay = null; state.overlayKind = null; state.result = null;
+      if (r && r.win && r.next) startGame(r.next, true);
+      else { if (G && state.screen === 'game' && !G.ended) G = null; state.screen = 'map'; show(); sfx('click'); }
+      break;
+    }
+    case 'reset-progress': {
+      if (!el.dataset.armed) {
+        el.dataset.armed = '1';
+        el.textContent = '再点一次确认清除全部存档';
+        sfx('bad');
+        clearTimeout(onAction._resetT);
+        onAction._resetT = setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = '清除存档并重置进度'; } }, 3500);
+        return;
+      }
+      clearTimeout(onAction._resetT);
+      const fresh = DEFAULT_PROGRESS();
+      Object.keys(P).forEach(k => { delete P[k]; });
+      Object.assign(P, fresh);
+      saveProgress();
+      G = null; state.screen = 'login'; state.preGame = null; state.overlay = null; state.overlayKind = null; state.result = null; state.levelId = null;
+      applyAudioSettings();
+      show();
+      toast('存档已清除 · 时间线重新开始');
+      break;
+    }
+    default: break;
   }
 }
-addEventListener('resize', fitStage);
-const toastEl = document.getElementById('toast');
-if (toastEl) document.querySelector('.phone-frame').appendChild(toastEl);
 
-/* ---------- boot ---------- */
-render();
-fitStage();
+/* ---------- 全局事件委托 ---------- */
+function attachGlobal() {
+  document.addEventListener('click', e => {
+    const t = e.target && e.target.closest ? e.target.closest('[data-act],[data-jump],[data-node],[data-booster],[data-toggle],[data-overlay-close]') : null;
+    if (!t) {
+      if (e.target && e.target.id === 'overlay' && state.overlay && state.overlay !== 'result') closeOverlay();
+      return;
+    }
+    audioUnlock();
+    if (t.hasAttribute('data-overlay-close')) { closeOverlay(); return; }
+    if (t.dataset.toggle) { toggleSetting(t.dataset.toggle); return; }
+    if (t.dataset.jump) { handleJump(t.dataset.jump); return; }
+    if (t.dataset.node) {
+      const id = parseInt(t.dataset.node, 10);
+      if (!(id >= 1)) return;
+      if (!unlocked(id)) {
+        sfx('bad'); buzz(10);
+        const need = Math.max(1, id - P.level);
+        toast(`完成第 ${P.level} 关后解锁第 ${id} 关（还差 ${need} 关）`);
+        return;
+      }
+      state.preGame = id; state.overlay = null; state.overlayKind = null;
+      sfx('open'); show();
+      return;
+    }
+    if (t.dataset.booster) {
+      const k = t.dataset.booster;
+      if (k === 'shuffle') doShuffle(); else toggleTool(k);
+      return;
+    }
+    if (t.dataset.act) onAction(t.dataset.act, t);
+  });
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (!el || !el.id) return;
+    if (el.id === 'loginName') { P.name = el.value.slice(0, 16); saveProgress(); }
+    else if (el.id === 'loginEmail') { P.email = el.value.slice(0, 40); saveProgress(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (state.overlay && state.overlay !== 'result') closeOverlay();
+    else if (!state.overlay && state.screen === 'game' && G && !G.ended) openOverlay('pause');
+  });
+  // 注意：触摸端的 pointerdown 尚不构成用户激活，若在此创建 AudioContext 会触发自动播放警告；
+  // 统一在 pointerup / touchend（以及 click 业务回调内的 audioUnlock）之后解锁。
+  window.addEventListener('pointerup', () => audioUnlock(), { capture: true, passive: true });
+  window.addEventListener('touchend', () => audioUnlock(), { capture: true, passive: true });
+  window.addEventListener('keydown', () => audioUnlock(), { capture: true });
+  window.addEventListener('resize', fitStage);
+  window.addEventListener('orientationchange', () => setTimeout(fitStage, 240));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state.screen === 'game' && G && !G.ended && !state.overlay) openOverlay('pause');
+  });
+}
+
+/* ---------- 调试 / 自动化验收钩子（只暴露引用，不改变玩法逻辑） ---------- */
 window.__rw = {
-  state, get game() { return G; },
-  go, startGame, openPreGame, doRewind, attemptSwap, pickBooster, executeLineTool, analyze, hasMove, getAura, resetProgress,
-  renderBoard, resolveLoop, expandBlast, syncHUD, handleTap,
-  forceWin() { if (!G) return; G.score = G.target; G.cells.forEach(c => { if (c && c.lockHP > 0) { c.lockHP = 0; c.lockTimer = 0; } }); renderBoard(); syncHUD(); },
+  get state() { return state; }, get G() { return G; }, get P() { return P; },
+  C, META, LEVELS, chapterOf, startGame, show, go, attemptSwap, detonateAt, doRewind, triggerFreeze, toggleTool,
+  executeLineTool, runWave, checkTurnEnd, endGame, renderBoard, syncHUD, updateHint, saveProgress,
+  isFrozen, now, closeOverlay
 };
+
+/* ---------- 启动 ---------- */
+function boot() {
+  state.screen = (P.entered || P.name || clearedCount() > 0) ? 'home' : 'login';
+  attachGlobal();
+  applyAudioSettings();
+  show();
+  requestAnimationFrame(frame);
+}
+boot();
 })();

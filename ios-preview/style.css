@@ -119,7 +119,8 @@ body.unframed .screen{padding-top:max(18px,env(safe-area-inset-top))}
 
 /* ============ header ============ */
 .topbar{display:flex;align-items:center;gap:7px;height:48px;flex:none}
-.mini-avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:19px;font-weight:900;color:#fff;background:linear-gradient(160deg,#ffd76c,#ff9b1f);box-shadow:inset 0 0 0 2.5px #fff,0 4px 0 rgba(120,70,0,.3),0 6px 10px rgba(30,30,100,.2);text-shadow:0 2px 0 rgba(140,70,0,.4);flex:none}
+.mini-avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:19px;font-weight:900;color:#fff;background:linear-gradient(160deg,#ffd76c,#ff9b1f);box-shadow:inset 0 0 0 2.5px #fff,0 4px 0 rgba(120,70,0,.3),0 6px 10px rgba(30,30,100,.2);text-shadow:0 2px 0 rgba(140,70,0,.4);flex:none;overflow:hidden}
+.mini-avatar .mascot{width:32px;height:32px;filter:none}
 .who{display:flex;flex-direction:column;line-height:1.15;min-width:0;flex:1}
 .who b{font-size:18px;font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(30,40,120,.5);letter-spacing:.01em;white-space:nowrap}
 .who span{font-size:10.5px;font-weight:800;color:#fff7cf;text-shadow:0 1px 0 rgba(30,40,120,.45);margin-top:2px;white-space:nowrap}
@@ -353,7 +354,8 @@ body.unframed .screen{padding-top:max(18px,env(safe-area-inset-top))}
 .fh-row b{color:#9ff3ff}
 .fh-bar{height:5px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}
 .fh-bar i{display:block;height:100%;width:100%;border-radius:6px;background:linear-gradient(90deg,#68f0ff,#86b9ff);transition:width .1s linear}
-.hint-line{text-align:center;min-height:15px;font-size:10.5px;font-weight:800;color:rgba(33,45,110,.72);margin:3px 0 5px;flex:none;text-shadow:0 1px 0 rgba(255,255,255,.35)}
+.hint-line{text-align:center;min-height:15px;font-size:10.5px;font-weight:800;color:rgba(33,45,110,.72);margin:3px 0 5px;flex:none;text-shadow:0 1px 0 rgba(255,255,255,.35);opacity:1;transition:opacity .18s .24s}
+.game.toast-on .hint-line{opacity:0;transition:none}
 .booster-dock{flex:none;display:flex;justify-content:space-around;align-items:flex-start;padding:9px 6px 8px;border-radius:25px;background:linear-gradient(180deg,rgba(52,55,160,.94),rgba(40,42,132,.97));box-shadow:inset 0 1.5px 0 rgba(255,255,255,.25),0 6px 0 rgba(22,22,85,.7),0 12px 18px rgba(15,20,80,.35);margin-top:1px}
 .booster{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;padding:0 2px;border-radius:16px;transition:transform .1s}
 .booster:active{transform:scale(.95)}
@@ -464,4 +466,115 @@ body.unframed .screen{padding-top:max(18px,env(safe-area-inset-top))}
   body{background:#8bd8ff}
   .glow{display:none}
   .phone-frame{border-radius:0;box-shadow:none;width:390px;height:844px}
+}
+
+/* ================================================================
+ *  v2 增量样式：真全屏移动端 / 首页遮罩 / 章节横幅 / 我的档案 /
+ *  对局 HUD 状态 / 空棋盘格 / 结算奖励行 / 短屏适配
+ * ================================================================ */
+/* 真全屏：手机与窄窗口下铺满真实视口，不显示缩放假手机与桌面侧栏 */
+body.unframed{background:linear-gradient(180deg,#49aef5 0%,#bfeaff 55%,#f4f8ff 100%)}
+body.unframed .desktop-layout{padding:0;gap:0}
+body.unframed .side{display:none!important}
+body.unframed .stage-wrap{position:fixed;inset:0;width:100vw;height:100vh;transform:none!important;margin:0!important;will-change:auto}
+@supports (height:100dvh){body.unframed .stage-wrap{height:100dvh}}
+body.unframed .phone-frame{position:absolute;inset:0;width:100%;height:100%;border-radius:0;box-shadow:none}
+body.unframed .home-indicator{display:block}
+body.unframed .glow{display:none}
+
+/* 首页 hero 文字遮罩（叠加在无字 palace-clean.png 底部，保证浅色画面上文字可读；卡面不再有烘焙文字） */
+.hero-card{position:relative}
+.hero-veil{position:absolute;left:0;right:0;bottom:0;padding:36px 16px 12px;line-height:1.2;display:flex;flex-direction:column;gap:2px;background:linear-gradient(180deg,rgba(24,20,86,0) 0%,rgba(24,20,86,.55) 50%,rgba(24,20,86,.86) 100%);pointer-events:none}
+.hero-veil b{font-size:25px;font-weight:900;color:#fff;letter-spacing:.04em;text-shadow:0 2px 0 rgba(20,15,80,.55),0 6px 14px rgba(10,10,60,.4)}
+.hero-veil small{font-size:11px;font-weight:800;color:#ffeaa6;text-shadow:0 1px 0 rgba(20,15,80,.55)}
+.hero-tag{align-self:flex-start;font-size:10px;font-weight:900;padding:3px 9px;border-radius:99px;color:#fff;background:linear-gradient(180deg,#ff9c5c,#f0642a);box-shadow:0 2px 0 rgba(140,50,0,.5);margin-bottom:4px;letter-spacing:.03em}
+
+/* 地图章节横幅 */
+.chapter-banner{--c:#4f7df5;--d:#263f9e;position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 10px;padding:11px 14px;border-radius:20px;color:#fff;background:linear-gradient(135deg,var(--c),var(--d));box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3),0 5px 0 rgba(20,20,80,.35),0 10px 16px rgba(20,30,100,.22);overflow:hidden}
+.chapter-banner::after{content:"";position:absolute;right:-20px;top:-30px;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 70%);pointer-events:none}
+.chapter-banner .cb-main{min-width:0;line-height:1.2}
+.chapter-banner small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.1em;opacity:.85}
+.chapter-banner b{display:block;font-size:17px;font-weight:900;margin:2px 0;text-shadow:0 2px 0 rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chapter-banner span{display:block;font-size:10px;font-weight:700;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+.chapter-banner .cb-stars{flex:none;font-size:11.5px;font-weight:900;color:#ffe58a;background:rgba(12,12,50,.35);padding:6px 9px;border-radius:99px;white-space:nowrap;position:relative;z-index:1}
+
+/* 我的档案 */
+.screen.profile{padding-bottom:88px;overflow-y:auto;scrollbar-width:none}
+.screen.profile::-webkit-scrollbar{display:none}
+.screen.profile>.topbar{margin-bottom:8px;flex:none}
+.screen.profile>.login-card{margin-top:8px;flex:none}
+.screen.profile>.profile-aura{margin-top:10px;margin-bottom:0;flex:none}
+.screen.profile>.profile-settings{margin-top:10px;padding-bottom:12px;flex:none}
+.profile-settings .set-row:last-of-type{border-bottom:0}
+.profile-actions{margin-top:6px}
+.link-btn.danger{color:#d2475a;font-size:12px;margin-top:8px;padding:8px 10px;border-radius:12px}
+.link-btn.danger:active{background:rgba(210,71,90,.08)}
+.tb-ic{display:grid;place-items:center;height:22px}
+
+/* 对局 HUD 新增状态 */
+.obj-pill{transition:opacity .2s,filter .2s,background .2s,border-color .2s}
+.obj-pill.crystal svg{width:21px;height:21px}
+.obj-pill.done{background:linear-gradient(180deg,#ebfbf3,#d5f5e5);border-color:#a9e8cb}
+.obj-pill.done svg{color:#1e9a70;opacity:.85}
+.obj-pill.done b{color:#1e8a65}
+.obj-pill.done small{color:#3d9f7c}
+.obj-hint{transition:color .2s}
+.steps-pill{transition:box-shadow .2s,background .2s}
+.steps-pill.low{background:linear-gradient(180deg,#b4473d,#8f2c2c);box-shadow:inset 0 0 0 2.5px rgba(255,224,130,.9),inset 0 3px 0 rgba(255,255,255,.22),0 4px 0 #5e1818,0 8px 12px rgba(60,10,10,.26);animation:lowPulse .9s ease-in-out infinite}
+@keyframes lowPulse{50%{filter:brightness(1.18)}}
+.booster.armed b{color:#ffe58a}
+
+/* 空棋盘格 / 特殊棋子底格 */
+.cell.empty{background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(200,212,255,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 -2px 4px rgba(40,50,130,.18)}
+.cell.has-special .gem.special-piece{z-index:3}
+
+/* 数字浮字与火花 */
+.float-txt.big{font-size:24px;color:#fff7c2;text-shadow:0 2px 0 rgba(160,80,0,.7),0 0 14px rgba(255,220,100,.95)}
+.float-txt.small{font-size:13px;color:#e9f6ff;text-shadow:0 1px 0 rgba(20,40,110,.65),0 0 8px rgba(120,200,255,.8)}
+.spark{animation:sparkFly .68s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes sparkFly{0%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,0px))) scale(.2);opacity:0}}
+.fx-flash{position:absolute;inset:0;z-index:29;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.92),rgba(200,230,255,.35) 40%,transparent 72%);animation:fxFlash .5s ease-out forwards}
+@keyframes fxFlash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+
+/* 结算奖励行 */
+.reward-line{display:flex;align-items:center;justify-content:center;gap:7px;margin:10px 0 2px;padding:8px 10px;border-radius:15px;background:#fff7e6;border:1.5px solid #ffe3b0;color:#8a5a1c;font-weight:900;font-size:13px}
+.reward-line .star-coin{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3a8,#ffc43a 55%,#ef8a0d);display:grid;place-items:center;color:#fff;font-size:12px;text-shadow:0 1px 0 #b36500;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5);flex:none}
+.reward-line b{font-size:19px;color:#5a3a10}
+.reward-line small{font-size:10px;font-weight:700;color:#9a7a4a;text-align:left;line-height:1.3}
+.result-tip.lose-tip{color:#b04747;font-weight:800;background:#fff2f0;border:1px solid #ffd6cf;border-radius:13px;padding:8px 10px}
+.result-sheet .sheet-actions{margin-top:11px}
+.result-sheet .sheet-actions .btn-ghost{height:42px;font-size:13px;border-radius:14px}
+
+/* 安全区（真全屏时的刘海与底部 Home Indicator） */
+body.unframed .game{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+body.unframed .home,body.unframed .map{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+body.unframed .tabbar{bottom:calc(14px + env(safe-area-inset-bottom))}
+body.unframed .pregame{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(14px,env(safe-area-inset-bottom))}
+body.unframed .overlay{padding-bottom:max(22px,env(safe-area-inset-bottom))}
+
+/* 窄屏 & 短屏适配（iPhone SE 375x667 等） */
+@media (max-height:720px){
+  .game-top{height:46px;margin-bottom:4px}
+  .objective-card{padding:7px 10px 15px;margin-bottom:6px}
+  .obj-pill{height:42px}
+  .booster-dock{padding:7px 6px 6px}
+  .booster .bico{width:42px;height:42px;margin-bottom:2px}
+  .booster .bico svg{width:22px;height:22px}
+  .in-game-toast{bottom:104px}
+  .hero-card img{max-height:214px;object-fit:cover;object-position:center 38%}
+  .home{padding-bottom:78px}
+  .map{padding-bottom:78px}
+  .tabbar{height:58px;bottom:10px;left:10px;right:10px}
+  .tabbar button{font-size:10.5px}
+  .login .app-icon{width:92px;height:92px}
+  .login .game-title{font-size:42px}
+  .login .login-card{margin-top:12px}
+}
+@media (max-width:360px){
+  .screen{padding-left:10px;padding-right:10px}
+  .obj-hint{display:none}
+  .obj-score b{font-size:20px}
+  .booster small{font-size:8px}
+  .tabbar{left:8px;right:8px}
+  .chapter-banner span{max-width:160px}
 }
