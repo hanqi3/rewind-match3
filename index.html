@@ -1,24 +1,22 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta http-equiv="refresh" content="0; url=./ios-preview/" />
-<title>倒带三消 · 时砂王庭</title>
-<meta name="description" content="倒带三消：把时间回溯做成资源的三消游戏。立即进入 iOS 风格交互预览，体验四种特殊棋子、组合技与原创配乐。" />
-<meta property="og:title" content="倒带三消 · 时砂王庭" />
-<meta property="og:description" content="四连火箭、L/T 炸药、2×2 螺旋桨、五连光球，两两组合触发专属 Combo。点开即玩 iOS 风格交互预览。" />
-<meta property="og:type" content="website" />
-<meta http-equiv="Cache-Control" content="no-cache" />
-<style>
-  html,body{height:100%;margin:0}
-  body{display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#2b3c9d,#11143a 58%,#080b20);color:#fff;font:600 16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center;padding:24px;box-sizing:border-box}
-  a{color:#ffd66b;text-decoration:none}
-  .clock{font-size:52px;margin-bottom:8px}
-</style>
-<script>location.replace('./ios-preview/' + location.search + location.hash);</script>
+<meta charset="utf-8">
+<base href="./site/dist/">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#38b7f6">
+<title>Rewind · 倒带三消</title>
+<meta name="description" content="与小雪鸮一起穿过钟楼花园。收集时砂，倒带重试，解开五章 45 关。">
+<link rel="preload" as="image" href="assets/garden.webp">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div><div class="clock">🕰️</div><div>正在校准时间，进入「倒带三消 · iOS 交互预览」…</div><div><a href="./ios-preview/">如果没有自动跳转，请点这里</a></div></div>
-</body>
-</html>
+<div id="garden"></div><div id="glints"></div>
+<main></main>
+<div id="effects"></div><div id="toast" role="status"></div>
+<dialog aria-labelledby="title"></dialog>
+<script src="levels.js"></script><script src="game.js"></script><script src="audio.js"></script><script src="app.js"></script>
+</body></html>

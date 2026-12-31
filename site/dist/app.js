@@ -1,0 +1,369 @@
+'use strict';
+const $=s=>document.querySelector(s), main=$('main'),dialog=$('dialog'),R=Rewind,A=RWAudio,meta=RWLevelMeta;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const P={level:1,coins:60,stars:{},stats:{},music:true,sound:true,haptics:true,hints:true};
+try{Object.assign(P,JSON.parse(localStorage.getItem('rw_meta_v1')||'{}'))}catch{}
+P.level=Math.min(45,Math.max(1,Number(P.level)||1));
+function save(){try{localStorage.setItem('rw_meta_v1',JSON.stringify(P))}catch{}}
+// One local checkpoint, committed after a resolved turn. Never replay a reward.
+function checkpoint(){
+ if(!g || R.won(g) || (!g.movesLeft&&!g.freeze))delete P.match;
+ else P.match=JSON.parse(JSON.stringify({...g,level:g.level.id},(k,v)=>v instanceof Set?[...v]:v));
+ save();
+}
+function resume(){
+ const m=P.match;
+ if(!m||!RWLevels[m.level-1]||m.level>P.level||m.cells?.length!==64)return boot(P.level);
+ const saved=JSON.parse(JSON.stringify(m),(k,v)=>k==='crystalMask'?new Set(v):v);
+ boot(saved.level,saved);
+}
+const paths={
+ gear:'M10 1H14L15 4L17 5L20 4L22 8L20 10V14L22 16L20 20L17 19L15 20L14 23H10L9 20L7 19L4 20L2 16L4 14V10L2 8L4 4L7 5L9 4Z M16 12A4 4 0 1 0 8 12A4 4 0 1 0 16 12Z',
+ sound:'M2 9H6L12 4V20L6 15H2Z M15 8Q20 12 15 16L16 13Q17 12 16 11ZM18 4Q26 12 18 20L19 17Q24 12 19 7Z',
+ mute:'M2 9H6L12 4V20L6 15H2Z M15 10L17 8L19 10L21 8L23 10L21 12L23 14L21 16L19 14L17 16L15 14L17 12Z',
+ pause:'M5 4H10V20H5ZM14 4H19V20H14Z',close:'M4 7L7 4L12 9L17 4L20 7L15 12L20 17L17 20L12 15L7 20L4 17L9 12Z',
+ undo:'M1 5L5 8A10 10 0 1 1 5 19L8 16A6 6 0 1 0 8 10L12 13H1Z',
+ left:'M16 4L8 12L16 20L13 21L4 12L13 3Z',right:'M8 4L16 12L8 20L11 21L20 12L11 3Z',
+ map:'M2 5L8 3V19L2 21Z M10 3L15 5V21L10 19ZM17 5L22 3V19L17 21Z',
+ book:'M2 4Q7 2 11 5V21Q7 18 2 20Z M13 5Q17 2 22 4V20Q17 18 13 21Z',
+};
+const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#fffdf2" stroke="white" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd" d="${paths[id]}"/></svg>`;
+const gem=(id,dir='')=>`<img draggable="false" alt="" class="gem" src="assets/${id}.webp" ${dir==='h'?'style="rotate:90deg"':''}>`;
+const round=(act,id,label,show=false)=>`<button class="round" aria-label="${label}" data-act="${act}">${icon(id)}${show?'<span>'+label+'</span>':''}</button>`;
+const btn=(act,label,secondary=false)=>`<button class="${secondary?'secondary':'primary'}" data-act="${act}">${label}</button>`;
+let g,busy=false,tool,chosen,drag,timer,toastTimer,chapter,modal='',queued,started=false,caughtPause=false;
+const buzz=(strong=false)=>{if(!P.haptics)return;try{window.webkit?.messageHandlers?.impact?.postMessage(strong?'heavy':'light');navigator.vibrate?.(strong?24:9)}catch{}};
+const sfx=(n,o)=>{if(P.sound)A.sfx(n,o)};
+function audio(){
+  A.setSfx(P.sound);A.setMusic(P.music);
+  if(started&&P.music&&!document.hidden)A.startMusic(g?'game':'home');else A.stopMusic();
+}
+document.addEventListener('pointerdown',()=>{if(!started){started=true;A.unlock();audio()}},{capture:true,once:true});
+for(let i=0;i<16;i++){new Image().src='assets/'+i+'.webp'}
+$('#glints').innerHTML=Array.from({length:33},()=>`<i style="left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:-${Math.random()*6}s;animation-duration:${2.5+Math.random()*4}s"></i>`).join('');
+function home(){
+  g=null;close();clearTimeout(timer);document.body.className='';audio();
+  main.innerHTML=`<img class="brand" alt="Rewind" src="assets/rewind.webp">
+  <div class="hud"><div class="bank" aria-label="金币 ${P.coins}">${gem(14)}${P.coins}</div><div class="bank" aria-label="星星">${gem(2)}${Object.values(P.stars).reduce((a,b)=>a+b,0)}</div>
+  ${round('mute',P.sound||P.music?'sound':'mute','声音') }${round('settings','gear','设置')}</div>
+  <div class="startbar">${round('map','map','关卡',true)}
+  ${btn('start',(P.level===1&&!P.match?'开始游戏':'继续游戏')+'<small>第 '+(P.match?.level||P.level)+' 关</small>')}
+  ${round('guide','book','玩法',true)}</div>`;
+}
+function toast(text){
+  const node=$('#toast');node.textContent=text;node.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),1400);
+}
+function show(kind,title,html,back='close'){
+  modal=kind; stopHint();drag=null;queued=null;
+  dialog.innerHTML=`<div class="cap"><h2 id="title">${title}</h2>${back?round(back,'close','关闭'):''}</div><div class="paper">${html}</div>`;
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;dialog.querySelector('.paper').scrollTop=0;
+}
+function close(){modal='';dialog.close();if(g&&!busy)hintLater()}
+function settings(){
+  const on=(k,label)=>`<button class="setting" data-act="set-${k}" role="switch" aria-checked="${!!P[k]}">${label}<i></i></button>`;
+  show('settings',g?'暂停游戏':'游戏设置',`<div class="settings">${on('music','背景音乐')+on('sound','消除音效')+on('haptics','触感反馈')+on('hints','交换提示')}</div>
+  ${g?btn('close','继续游戏')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>':`<p>已通关 ${Object.keys(P.stars).length} / 45　最高分 ${P.stats.bestScore||0}</p><p>进度自动保存在当前设备</p>`}`)
+}
+function map(ch=RWLevels[P.level-1].chapter){
+  chapter=ch;const l=meta.chapters[ch-1];
+  show('map','冒险关卡',`<div class="chap"><button data-act="prev" aria-label="上一章" ${ch===1?'disabled':''}>${icon('left')}</button><div>第 ${ch} 章 · ${l.name}</div><button data-act="next" aria-label="下一章" ${ch===5?'disabled':''}>${icon('right')}</button></div>
+  <div class="nodes">${RWLevels.slice(l.from-1,l.to).map(({id})=>`<button class="node ${id===P.level?'current':''}" data-act="level-${id}" ${id>P.level?'disabled':''}>${id>P.level?gem(11):id}<small>${id>P.level?id:'★'.repeat(P.stars[id]||0)}</small></button>`).join('')}</div>
+  <p>本章已获得 ${RWLevels.slice(l.from-1,l.to).reduce((n,l)=>n+(P.stars[l.id]||0),0)} / 27 颗星</p>`)
+}
+function guide(){
+ const rows=[[6,'直线四连','横向或纵向清除一整排'],[7,'T 形或 L 形','炸开周围 5 × 5 区域'],[8,'同色 2 × 2 方块','飞向目标，消除周围 3 × 3 区域'],[9,'直线五连','与普通棋子交换，清除该颜色'],[10,'时砂倒带','合成道具获得时砂。花 1 枚回到上一步，消除裂纹可冻结 3 秒，期间交换不耗步。'],[15,'冰晶','消除冰晶上的棋子即可收集'],[11,'时间锁','消除相邻棋子破锁，红色倒计时结束后变为裂纹。']];
+ show('guide','玩法手册',`<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${btn('close','知道了')}`)
+}
+function goalHTML(f){
+ const list=Object.entries(f.need);
+ if(g.level.crystalCount)list.push([15,f.ice.length]);
+ if(g.level.lockCount)list.push([11,f.locks]);
+ if(g.level.target)list.unshift([14,Math.max(0,g.level.target-f.score)]);
+ return list.map(([id,count])=>`<div class="goal ${count?'':'done'}">${id===14?'<span>还差</span>':gem(id)}<b>${count||'✓'}</b></div>`).join('');
+}
+const tools=[['undo','倒带',10],['hammer','锤子',12],['row','清行',6],['col','清列',6],['shuffle','洗牌',13]];
+function hud(f=R.frame(g)){
+ $('.goals').innerHTML=goalHTML(f);$('.moves b').textContent=f.movesLeft;$('.moves').classList.toggle('low',f.movesLeft<=5);$('.score b').textContent=f.score;
+ for(const [k] of tools){
+   const el=$('[data-act="'+k+'"]'),undo=k==='undo';
+   const n=undo?f.sand:g.tools[k];
+   el.disabled=!n||(undo&&(!g.previous||!!g.freeze));el.classList.toggle('active',k===tool);el.querySelector('.badge').textContent=n;
+ }
+}
+function boot(id,restored=null){
+ close();stopHint();chosen=tool=drag=queued=null;busy=false;g=restored?{...restored,level:RWLevels[id-1]}:R.create(id);checkpoint();
+ document.body.className='playing';audio();
+ main.innerHTML=`<div class="gamebar">${round('settings','pause','暂停')}<strong>第 ${id} 关</strong>${round('guide','book','玩法')}</div>
+ <div class="layout"><div class="panel"><div class="level">第 ${id} 关</div>
+ <div class="well moves"><label>剩余步数</label><b></b></div>
+ <div class="well tasks"><label>目标</label><div class="goals"></div></div>
+ <div class="score">得分<br><b></b></div></div>
+ <div id="field"><div class="frame"><div id="board" role="grid" aria-label="三消棋盘" tabindex="0"></div></div><div id="guide" aria-live="polite"></div></div>
+ <div class="dock">${tools.map(([k,label,id])=>`<button title="${label}" aria-label="${label}" data-act="${k}" class="tool">${gem(id,k==='row'?'h':'')}${k==='undo'?icon('undo'):''}<b class="badge"></b></button>`).join('')}</div></div><div id="freeze"></div>`;
+ draw();hud();attach();hintLater(!restored);
+}
+function tip(){
+  if(tool)return {row:'点选要清除的一行',col:'点选要清除的一列',hammer:'点选要敲碎的棋子'}[tool];
+  if(P.hints&&g.level.id===1&&g.movesLeft===g.level.moves&&!g.rewinds&&!g.previous)return '把红心向上滑，合成火箭';
+  if(g.level.id<4&&g.cells.some(c=>c.special))return '点击引爆道具，或滑向另一个道具';
+  if(g.cells.some(c=>c.cracked))return '消除裂纹，冻结时间 3 秒';
+  if(g.crystalMask.size)return '消除冰晶上的棋子，收集冰晶';
+  if(R.locks(g))return '消除时间锁旁的棋子，解开锁链';
+  if(g.level.target)return '达到 '+g.level.target+' 分';
+  if(g.previous&&g.level.id<3&&g.sand)return '点沙漏花 1 枚时砂，倒回上一步';
+  return '收集目标棋子';
+}
+function stopHint(){
+ clearTimeout(timer);document.querySelectorAll('.hint,.target').forEach(e=>e.classList.remove('hint','target'));
+}
+function hintLater(first=false){
+ stopHint();if(!g||busy||modal)return;$('#guide').textContent=tip();
+ if(!P.hints||tool||chosen!=null)return;
+ timer=setTimeout(()=>{
+   if(!g||busy||modal||drag)return;
+   const {a,b}=g.level.id===1&&!g.previous&&!g.rewinds&&g.movesLeft===g.level.moves?{a:36,b:28}:R.options(g)[0]||{};
+   if(a==null)return;
+   tile(a).classList.add('hint');tile(b).classList.add('target');
+   tile(a).style.setProperty('--dx',(b%8-a%8)*38+'%');tile(a).style.setProperty('--dy',((b>>3)-(a>>3))*38+'%');
+ },first&&g.level.id===1?350:4700)
+}
+function end(win){
+ delete P.match;save();stopHint();
+ const l=g.level;
+ if(!win){
+   const extra=P.coins>=100&&!g.bought?btn('extra','加 5 步　'+gem(14)+'100',true):'';
+   show('lost','步数用完了',`<p>第 ${l.id} 关 · 还差一点</p><div class="goals missed">${goalHTML(R.frame(g))}</div>
+   ${g.sand&&g.previous?btn('rescue','倒带一步'):''}${extra}${btn('restart','重新挑战',!!g.previous)}<button class="plain" data-act="home">返回主页</button>`,null);sfx('lose');return;
+ }
+ const n=meta.starsFor(l,g.movesLeft),prior=P.stars[l.id]||0,reward=prior?meta.replayReward(n):l.reward+15*n;
+ P.coins+=reward;P.level=Math.max(P.level,Math.min(45,l.id+1));P.stars[l.id]=Math.max(n,prior);
+ P.stats.bestScore=Math.max(P.stats.bestScore||0,g.score);P.stats.wins=(P.stats.wins||0)+1;save();
+ sfx('win');buzz(true);
+ show('won',l.id===45?'王庭通关！':'关卡完成！',`<div class="stars">${[1,2,3].map(i=>`<div class="${i>n?'grey':''}">${gem(2)}</div>`).join('')}</div>
+ <p>第 ${l.id} 关 · ${l.name}</p><div class="points">${g.score} 分</div><div class="reward">${gem(14)} +${reward}</div>
+ ${btn(l.id===45?'home':'forward',l.id===45?'返回主页':'下一关')}${l.id<45?'<button class="plain" data-act="home">返回主页</button>':''}`,null);
+}
+function undo(){
+ if(busy||!R.rewind(g))return;
+ close();chosen=tool=null;stopHint();sfx('rewind');checkpoint();buzz();draw();hud();
+ $('#board').animate([{scale:1,filter:'brightness(1)'},{scale:.92,filter:'brightness(1.6) hue-rotate(40deg)'},{scale:1,filter:'brightness(1)'}],{duration:380});
+ hintLater();
+}
+function action(k){
+ if(busy){if(k==='settings')caughtPause=true;return}
+ sfx('click');
+ if(k.startsWith('set-')){const key=k.slice(4);P[key]=!P[key];save();audio();settings();return}
+ if(k.startsWith('level-')){
+   const id=+k.slice(6);
+   if(P.match?.level===id)return resume();
+   if(id<=P.level&&P.match)show('confirm','切换关卡','<p>进入第 '+id+' 关会结束当前对局，已获得的星星和金币会保留。</p>'+btn('enter-'+id,'进入第 '+id+' 关')+btn('map','返回关卡',true),'map');
+   else if(id<=P.level)boot(id);
+   return;
+ }
+ if(k.startsWith('enter-'))return boot(+k.slice(6));
+ if(g&&g.tools[k]){
+   chosen=null;draw();
+   if(k==='shuffle')move(0,0,k);
+   else{tool=tool===k?null:k;hud();hintLater()}
+   return
+ }
+ switch(k){
+ case 'mute':P.music=P.sound=!(P.music||P.sound);save();home();break;
+ case 'start':resume();break;
+ case 'map':map();break;
+ case 'prev':map(chapter-1);break;
+ case 'next':map(chapter+1);break;
+ case 'settings':settings();break;
+ case 'guide':guide();break;
+ case 'close':close();break;
+ case 'home':home();break;
+ case 'restart':
+   if(modal==='settings'&&g.movesLeft<g.level.moves)show('confirm','重新挑战','<p>本局进度会清空，重新生成棋盘。</p>'+btn('retry','重新开始')+btn('settings','返回',true),'settings');
+   else boot(g.level.id);
+   break;
+ case 'retry':boot(g.level.id);break;
+ case 'forward':boot(g.level.id+1);break;
+ case 'rescue':case 'undo':undo();break;
+ case 'extra':if(!g.bought&&P.coins>=100){P.coins-=100;g.bought=true;g.movesLeft+=5;g.previous=null;checkpoint();close();hud()}break;
+ }
+}
+document.addEventListener('click',e=>{const k=e.target.closest('[data-act]');if(k&&!k.disabled)action(k.dataset.act)});
+dialog.addEventListener('cancel',e=>{e.preventDefault();if(!['lost','won'].includes(modal))close()});
+document.addEventListener('visibilitychange',()=>{audio();if(document.hidden&&g&&!modal)action('settings')});
+
+
+// Interaction and playback
+const tile=i=>$('#t'+i),specialID={rocket:6,tnt:7,propeller:8,light:9};
+const loc=i=>'--x:'+i%8+';--y:'+(i>>3);
+const duration=ms=>matchMedia('(prefers-reduced-motion: reduce)').matches?Math.round(ms*.35):ms;
+function draw(f=R.frame(g),before=null){
+ const board=$('#board');
+ board.innerHTML=f.cells.map((c,i)=>{
+   const style=loc(i),lock=c.lockHP>0;
+   return `<div style="${style}" class="slot ${(i%8+(i>>3))%2?'alt':''} ${f.ice.includes(i)?'ice':''}"></div><div id="t${i}" style="${style}" role="gridcell" aria-label="${lock?'时间锁':RWCore.SPECIAL_NAME[c.special]||RWCore.COLOR_NAME[c.type]}" class="tile${c.special?' special':''}${lock?' lock':''}${i===chosen?' selected':''}${c.cracked?' crack':''}">${gem(lock?11:specialID[c.special]??c.type,c.dir)}${lock&&(c.lockTimer||c.lockHP>1)?'<b>'+(c.lockTimer?'⏱'+c.lockTimer:'×2')+'</b>':''}</div>`
+ }).join('');
+ if(!before)return;
+ const index=new Map(before.cells.map((c,i)=>[c,i]));
+ f.cells.forEach((c,i)=>{
+   let j=index.get(c);
+   if(j===i)return;
+   if(j==null&&c.special){tile(i).animate([{scale:.2,filter:'brightness(2)'},{scale:1.22},{scale:1}],duration(240));return}
+   const dx=j==null?0:j%8-i%8,dy=j==null?-Math.min(4,(i>>3)+1):(j>>3)-(i>>3);
+   tile(i).animate([{transform:`translate(${dx*100}%,${dy*100}%)`,opacity:j==null?0:1},{transform:'translate(0,6%)',opacity:1,offset:.81},{transform:'none'}],{duration:duration(210),easing:'ease-in',delay:duration(i%8*3),fill:'backwards'});
+ })
+}
+function mark(a){
+ if(chosen!=null)tile(chosen).classList.remove('selected');
+ chosen=a;if(a!=null)tile(a).classList.add('selected')
+}
+function tap(i){
+ if(tool){move(i,i,tool);return}
+ if(g.cells[i].lockHP){mark(null);hintLater();toast('消除旁边的棋子来破锁');return}
+ if(chosen!=null&&R.adjacent(chosen,i)){move(chosen,i);return}
+ if(g.cells[i].special){move(i,i);return}
+ mark(chosen===i?null:i);sfx('click');hintLater()
+}
+function attach(){
+ const board=$('#board');
+ function cell(e){
+   const rect=board.getBoundingClientRect(),size=rect.width/8;
+   const col=Math.min(7,Math.max(0,Math.floor((e.clientX-rect.left)/size))),row=Math.min(7,Math.max(0,Math.floor((e.clientY-rect.top)/size)));
+   return col+row*8;
+ }
+ board.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0||modal)return;
+   e.preventDefault();stopHint();board.setPointerCapture(e.pointerId);
+   drag={id:e.pointerId,a:cell(e),x:e.clientX,y:e.clientY};
+   if(!busy&&!tool)tile(drag.a).classList.add('selected');
+ };
+ function slide(e,release){
+   if(drag?.id!==e.pointerId)return;
+   const {x,y,a}=drag,dx=e.clientX-x,dy=e.clientY-y,side=board.offsetWidth/8;
+   if(tool){
+     const k=cell(e);
+     board.querySelectorAll('.tile').forEach((t,i)=>t.classList.toggle('target',tool==='row'?(i>>3)===(k>>3):tool==='col'?i%8===k%8:i===k));
+     if(release){drag=null;tap(k)}return
+   }
+   const horiz=Math.abs(dx)>Math.abs(dy),dist=horiz?dx:dy;
+   if(Math.abs(dist)>=side*(release?.2:.34)){
+     drag=null;
+     const b=a+(horiz?1:8)*Math.sign(dist);
+     if(b<0||b>63||!R.adjacent(a,b)){if(!busy){draw();hintLater()}return}
+     if(busy)queued={a,b,time:performance.now()};else move(a,b);
+   }else if(release){
+     drag=null;if(!busy){draw();tap(a)}
+   }else if(!busy&&!g.cells[a].lockHP)tile(a).style.transform=`translate(${dx*.65}px,${dy*.65}px) scale(1.04)`
+ }
+ board.onpointermove=e=>slide(e,false);board.onpointerup=e=>slide(e,true);
+ board.onpointercancel=()=>{drag=null;if(!busy){draw();hintLater()}};
+ let cursor=0;
+ board.onkeydown=e=>{
+   if(busy||modal)return;
+   const d={ArrowUp:-8,ArrowDown:8,ArrowLeft:-1,ArrowRight:1}[e.key];
+   if(d){
+     e.preventDefault();const j=cursor+d;
+     if(j<0||j>=64||!R.adjacent(j,cursor))return;
+     if(e.shiftKey)move(cursor,j);cursor=j;
+   }else if(e.key===' '||e.key==='Enter'){e.preventDefault();tap(cursor)}
+   else if(e.key==='Escape')settings();
+   board.querySelectorAll('.cursor').forEach(el=>el.classList.remove('cursor'));tile(cursor).classList.add('cursor');
+ }
+}
+function fx(cls,i,body,frames,ms){
+ const el=document.createElement('div'),box=tile(i).getBoundingClientRect();
+ el.className=cls;el.innerHTML=body;el.style.cssText=`left:${box.left+box.width/2}px;top:${box.top+box.height/2}px;--u:${box.width}px`;
+ $('#effects').append(el);el.animate(frames,{duration:duration(ms),fill:'both',easing:'ease-out'}).finished.then(()=>el.remove());
+}
+function fireworks(w,f){
+ const {effects,out,chain}=w;
+ sfx('match',{chain});buzz(effects.length>0);
+ // Carry collected pieces to their own goal counter.
+ const goalKeys=Object.keys(f.need).map(Number);
+ if(g.level.crystalCount)goalKeys.push(15);
+ if(g.level.lockCount)goalKeys.push(11);
+ const flown=new Set();
+ function collect(id,i){
+   if(flown.has(id)||!goalKeys.includes(id))return;
+   const target=$('.goal img[src="assets/'+id+'.webp"]');if(!target)return;
+   flown.add(id);
+   const t=target.getBoundingClientRect(),o=tile(i).getBoundingClientRect();
+   const dx=t.x+t.width/2-o.x-o.width/2,dy=t.y+t.height/2-o.y-o.height/2;
+   fx('fly',i,gem(id),[{transform:'scale(.9)'},{transform:'translate('+dx*.45+'px,'+(dy*.45-45)+'px) scale(.85)'},{transform:'translate('+dx+'px,'+dy+'px) scale(.45)',opacity:.5}],365)
+ }
+ out.crystalsHit.forEach(i=>collect(15,i));out.brokenAt.forEach(i=>collect(11,i));
+ out.removable.forEach(i=>{const c=f.cells[i];if(!c.special&&f.need[c.type])collect(c.type,i)});
+ if(out.broken)sfx('lock');if(out.crystalsHit.length)sfx('crystal');
+ for(const {kind,idx,dir,target,radius} of effects.slice(0,18)){
+   sfx(kind);
+   if(kind==='rocket')fx('beam '+dir,idx,'',[{scale:'.01 1'},{scale:'1 1',offset:.5},{scale:'1 0',opacity:0}],260);
+   if(kind==='propeller'){
+     const x=(target%8-idx%8)*100,y=((target>>3)-(idx>>3))*100;
+     fx('fly',idx,gem(8),[{transform:'none'},{transform:`translate(${x/2}%,${y/2-75}%) rotate(360deg) scale(1.4)`},{transform:`translate(${x}%,${y}%) rotate(720deg)`}],260);
+   }
+   if(kind==='light'||kind==='tnt')fx('ring '+kind,idx,'',[{scale:0},{scale:radius?radius*2+1:kind==='light'?12:5,opacity:0}],390);
+ }
+ const colors=['#ff4658','#22bbff','#ffdf33','#9bf235','#e888fa','#ff9f31'];
+ for(const i of [...out.removable,...out.brokenAt]){
+   tile(i).animate([{scale:1},{scale:1.13,filter:'brightness(1.5)',offset:.27},{scale:.18,opacity:0}],{duration:duration(150),fill:'both'});
+   for(let j=0;j<(out.removable.length>15?2:5);j++){
+     const theta=Math.random()*Math.PI*2,r=18+Math.random()*31;
+     fx('spark',i,'',[{scale:1.1,background:j%2?'white':colors[f.cells[i].type]},{transform:`translate(${Math.cos(theta)*r}px,${Math.sin(theta)*r}px) rotate(130deg)`,opacity:0,scale:.38}],340)
+   }
+ }
+ const anchor=out.removable[0]??out.brokenAt[0]??27;
+ if(out.gain)fx('gain',anchor,(chain>1?'×'+chain+'　':'')+'+'+out.gain,[{scale:.5},{scale:1.1,offset:.23},{translate:'-50% -150%',opacity:0}],620);
+}
+async function move(a,b,mode=null){
+ if(busy||modal)return;
+ busy=true;drag=null;stopHint();chosen=tool=null;
+ const before=R.frame(g);draw(before);
+ const res=R.turn(g,a,b,mode);
+ if(a!==b){
+   const x=(b%8-a%8)*100,y=((b>>3)-(a>>3))*100;
+   for(const [i,m] of [[a,1],[b,-1]]){
+     tile(i).style.zIndex=i===a?7:6;
+     tile(i).animate([{transform:'none'},{transform:`translate(${x*m}%,${y*m}%)`}],{duration:duration(114),iterations:res?1:2,direction:'alternate',fill:'both',easing:'ease-out'})
+   }
+   sfx(res?'swap':'bad');await sleep(duration(res?115:230));
+ }
+ if(res){
+   let f=res.initial;draw(f,mode==='shuffle'?before:null);hud(f);
+   if(mode){sfx('boosterShuffle');if(mode==='shuffle')await sleep(duration(260))}
+   if(res.label){sfx('combo');toast(res.label);await sleep(duration(130))}
+   for(const w of res.waves){
+     fireworks(w,f);
+     await sleep(duration(w.effects.some(e=>e.kind==='propeller')?260:155));
+     draw(w.after,f);hud(w.after);f=w.after;
+     if(w.out.spawns.length){
+       sfx('propsBurst');
+       if(!res.label)$('#guide').textContent=RWCore.SPECIAL_NAME[w.out.spawns[0].special]+'合成成功';
+     }
+     await sleep(duration(235))
+   }
+   if(res.freeze){sfx('freeze');toast('时间冻结！交换不耗步')}
+   if(res.shuffled){toast('没有可行交换，自动洗牌');draw(R.frame(g),f);await sleep(duration(265))}
+ }
+ draw();hud();busy=false;checkpoint();
+ if(R.won(g)||(!g.movesLeft&&!g.freeze)){queued=null;caughtPause=false;end(R.won(g));return}
+ if(caughtPause){caughtPause=false;settings();return}
+ hintLater();
+ if(queued){const q=queued;queued=null;if(performance.now()-q.time<500)move(q.a,q.b)}
+}
+let last=performance.now();
+setInterval(()=>{
+ const now=performance.now(),dt=now-last;last=now;
+ if(!g||busy||modal||document.hidden||!g.freeze)return;
+ g.freeze=Math.max(0,g.freeze-dt);document.body.classList.toggle('frozen',!!g.freeze);
+ $('#freeze').textContent=g.freeze?'冻结 '+(g.freeze/1000).toFixed(1)+' 秒':'';
+ if(!g.freeze){checkpoint();hud();sfx('freezeEnd');if(!g.movesLeft)end(false)}
+},60);
+home();
+if(window.webkit?.messageHandlers?.impact){
+ const mode=new URLSearchParams(location.search).get('demo');
+ if(mode==='map')map();
+ if(mode==='tutorial')guide();
+ if(mode==='game'||mode==='pregame')boot(1);
+}
+

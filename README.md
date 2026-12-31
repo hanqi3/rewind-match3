@@ -1,56 +1,41 @@
-# 倒带三消 · 时砂王庭
+# Rewind · 倒带三消
 
-> 把「时间回溯」做成资源的三消游戏。Royal Match 式的亮色王国 × 可倒带的分支时间线。
+在 45 关钟楼庭院冒险里，消耗时砂倒带一步，让消除产生另一条时间线。
 
-## 立即体验
+[在线试玩](https://hanqi3.github.io/rewind-match3/)
 
-**在线试玩（iOS 风格交互版）：** https://hanqi3.github.io/rewind-match3/
+手机和电脑均可直接开始，不需要注册。网页、iOS 和不同浏览器各自在本地存档。隐私浏览、清除网站数据或删除 App 可能会丢失进度。
 
-- 手机打开即真全屏；电脑打开是「展示侧栏 + iPhone 展示框」，也可以直接玩。
-- 建议戴耳机或打开声音：首次点击后才会启动原创配乐与音效，不会自动播放。
-- 这是基于 WebGL / WebAudio 的可玩游戏预览版；原生 SwiftUI 工程在 [`ios/`](ios/) 中，两者是独立的实现。
-- 旧版网页仍保留在 [`classic.html`](classic.html)。
+## 怎么玩
 
-![对局界面](ios-preview/screenshots/05-game.png)
+- 首关将中间高亮的红心向上滑，凑成直线四连，再点击火箭。也可依次点两颗相邻普通棋子。无效交换不扣步。
+- 横竖四连生成相应方向的火箭，T 或 L 形生成炸弹，2×2 生成螺旋桨，直线五连生成光球。单点特殊棋子引爆，拖向相邻特殊棋子触发组合。把光球拖到普通棋子上可以指定清除颜色。
+- 两枚火箭清十字，火箭加炸弹清三行三列，双炸弹清 7×7，双光球全屏清除。光球搭配其他道具会转化数量最多的颜色，螺旋桨可以携带火箭或炸弹飞向目标。
+- 合成道具补充时砂，上限 9。点击沙漏可倒回刚结束的一步。消除带裂纹的棋子可冻结 3 秒，期间交换不扣步，暂停和消除动画不占用倒计时。
+- 收集目标棋子、消掉冰晶覆盖的格子、击碎时间锁或达到目标分。每局各有一次锤子、清行、清列和洗牌。通关可得金币，失败时每局最多使用 100 金币增加 5 步。
+- 点击暂停可设置音乐、音效、触感和交换提示。触感取决于设备支持。完成一回合后自动保存，重新打开选择继续游戏。
 
-## 现在能玩到什么
+## 网页与 iOS
 
-| 模块 | 内容 |
-| --- | --- |
-| 关卡冒险 | 5 章 × 9 关 = **45 关**。序章·晨光庭院、暮色钟楼、星夜回廊、极光钟塔、时砂王庭。逐步引入时间晶体、时间锁、2 级强化锁与倒计时锁；通关解锁下一关，星级、金币、最高分与设置保存在本机。 |
-| 四种特殊棋子 | **火箭**：四连生成，清除一整行/列；**TNT**：L/T 形生成，3×3 爆破；**螺旋桨**：2×2 生成，飞向并清除两个目标；**光球**：五连生成，吸收同色棋子。 |
-| 两两组合 | 火箭+火箭整行整列十字清场；火箭+TNT 三行三列；TNT+TNT 巨型爆破；螺旋桨+火箭/炸药/光球追踪或全场清扫；光球+光球清光棋盘的彩色宝石。普通交换、再点一次特殊棋子、倒带都会保留和尊重这些棋子。 |
-| 时间机制 | 花 1 时砂把上一步的分数、步数、棋盘全部倒回；连续倒带叠加裂纹，消除裂纹棋子触发 3 秒冻结，冻结期间任意交换不耗步；四连还会补充时砂。 |
-| 三个道具 | 每局各 1 次的 **洗牌 / 清列 / 清行**；清列清行点选棋盘任意位置，整行/列带走并引爆相邻特殊棋子。 |
-| 原创声音 | 两首程序化循环 BGM：首页八音盒（F 大调 76 BPM）、对局拨弦+沙锤（C 大调 108 BPM）；另有 **26 种** 合成音效，连锁升调，道具、特殊棋子、组合技、倒带、冻结、胜负各有反馈。音乐 / 音效 / 触感三个开关独立生效并持久化。 |
-| 界面打磨 | 6 个界面 + 5 种弹层；高光切面宝石、锁链、倒计时环、特殊棋子独立造型；移动端安全区、真全屏与桌面展示壳均已适配。 |
+仓库根目录和 ios-preview/ 两个入口均加载 site/dist 下的资源，和 iOS 共用同一份代码。游戏不请求远端配置。发布新网页后，需重新构建 App 才能把更新带入已安装版本。
 
-![特殊棋子与更精细的宝石](ios-preview/screenshots/10-specials.png)
+网页可直接打开 site/dist/index.html。推荐在本目录执行下方命令，然后访问 http://localhost:8080/ 。部署到静态网站时仅上传 site/dist 内的内容。
 
-![组合技：搭载火箭 · 十字风暴](ios-preview/screenshots/11-combo.png)
+    python3 -m http.server 8080 --directory site/dist
 
-## 完整说明与开发文档
+iOS 使用 SwiftUI、WKWebView 和本地文件，附带原生触感及存档备份。支持 iOS 16 及以上的 iPhone 竖屏。Xcode 工程直接引用 ../site/dist，复制时请保留整个 Rewind 目录。
 
-- Web 预览版的玩法、特殊棋子与 Combo 全表、响应式规则、音效列表、关卡平衡方法、自动验收命令与 18 张截图索引：见 [`ios-preview/README.md`](ios-preview/README.md)。
-- 原生 iOS 工程：`ios/project.yml`（XcodeGen）、SwiftUI + Canvas 棋盘 + AVAudioPlayer 原创音频资源。GitHub Actions 工作流 `.github/workflows/ios-build.yml` 负责模拟器构建 / 截图与无签名设备构建；不包含开发者签名证书，**未签名 IPA 不能直接安装到普通 iPhone，也不在 App Store 上架**。详见 [`ios/README.md`](ios/README.md)。
+1. 在 Mac 上用 Xcode 打开 ios/RewindMatch3.xcodeproj，选择 RewindMatch3 和 iPhone 模拟器，按 ⌘R。无需安装第三方包。project.yml 只供需要重建工程时使用。
+2. 真机运行需要在 Signing & Capabilities 选择开发团队，按需改为自己可用的 Bundle ID。默认沿用 io.github.hanqi3.rewindmatch3。仅在相同应用容器内，第一次启动时才会尝试导入旧版的过关星数和金币等数据。
+3. 工程未签名。构建状态见 [GitHub Actions](https://github.com/hanqi3/rewind-match3/actions/workflows/ios-build.yml)。可在 Mac 上执行 bash checks/ios-build.sh 构建模拟器版本并对比包内资源。
 
-## 目录速览
+## 开发和测试
 
-```text
-index.html            在线入口，自动跳转到 iOS 风格预览
-classic.html          旧版网页
-ios-preview/          WebGL / WebAudio 交互预览（在线版实际内容）
-  index.html style.css app.js levels.js audio.js
-  assets/ screenshots/ tools/
-ios/                  原生 SwiftUI 工程与音频资源
-  Sources/ Resources/ tools/ project.yml
-dist/                 旧版离线打包（历史产物）
-```
+- site/dist/levels.js 包含关卡布局、消除检测和爆炸结算。buildLevels 中的 moves、target、need 决定当前关卡目标。RAW 的旧步数和分数仅用于对照。
+- site/dist/game.js 负责回合、连锁、洗牌、提示和倒带。app.js 与 style.css 负责渲染与操作，audio.js 沿用原项目声音。
+- 在解压目录运行 node checks/contracts.cjs 验证合成、组合、工具与回溯。运行 python3 checks/integrity.py 检查打包引用与文件摘要。
+- node checks/play.cjs 80 可复现 checks/balance.txt。每行依次为关卡、通过局数/尝试局数、平均使用步数。每关 80 个种子，一半选评分最高的走法，一半从前五种随机选择。未使用倒带、冻结赠步、额外工具或金币续步。结果只用于难度比较，不能代替真人试玩。
 
-## 操作速查（Web 预览）
+## 历史版本
 
-- **交换**：拖动或点击两颗相邻普通宝石。
-- **引爆特殊棋子**：直接点它；或把它与相邻特殊棋子交换触发 Combo；或与普通宝石交换同色三消。
-- **倒带**：点右上角「倒带」；不能倒回冻结计时中或尚未走步的状态。
-- **道具**：点下方洗牌 / 清列 / 清行；清列、清行需要再点棋盘点选。
-- **暂停与设置**：对局左上角暂停按钮；音乐、音效、触感在暂停面板或「我的」里独立开关。
+[原网页预览](https://hanqi3.github.io/rewind-match3/ios-preview/legacy.html) · [经典版](https://hanqi3.github.io/rewind-match3/classic.html) · [更新前的完整源码](https://github.com/hanqi3/rewind-match3/tree/459eb4080958320e5073b0f0f725cbff8f7ff877)
