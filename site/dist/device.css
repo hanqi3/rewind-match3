@@ -1,0 +1,38 @@
+#sky,.keys,#homebar,#statusbar{display:none}
+#case,#screen{position:absolute;inset:0}
+#screen{overflow:hidden;isolation:isolate;container:game / size;background:#36aef3}
+#screen #shade{position:absolute;inset:0;display:none;z-index:20;background:#102657a6;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#screen.popup #shade{display:block}
+#screen dialog{position:absolute;z-index:21;inset:0;margin:auto}
+#screen #freeze{top:var(--top)}
+.handset body{background:#0b1643}
+.handset #sky{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 50% 34%,#5793f7 0%,#2954a9 37%,#1c367b 62%,#0d1746)}
+#sky:before{content:"";position:absolute;inset:-6%;background:url(assets/garden.webp) center/cover;filter:blur(22px) saturate(.65);mix-blend-mode:luminosity;opacity:.32}
+#sky:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,#347fff20 22%,#2a46a130 47%,#090e386b 100%),linear-gradient(transparent 65%,#1e175a75)}
+.dial{position:absolute;top:50%;left:50%;translate:-50% -50%;width:min(92vh,82vw);aspect-ratio:1;border-radius:50%;border:1.5px solid #ffebb332;box-shadow:0 0 0 12px #fff9bf05,0 0 0 13px #fff9bf29,0 0 0 9vh #fff9bf04,0 0 0 calc(9vh + 1px) #fff9bf15}
+.dial:after,.dial:before{content:'';position:absolute;inset:2%;border-radius:50%;background:repeating-conic-gradient(from -.2deg,#ffebb348 0 .4deg,transparent .4deg 6deg);mask:radial-gradient(transparent 68%,#000 68.1%);-webkit-mask:radial-gradient(transparent 68%,#000 68.1%)}
+.dial:before{background:repeating-conic-gradient(from -.32deg,#ffebb36b 0 .64deg,transparent .64deg 30deg);mask:radial-gradient(transparent 64%,#000 64.2%);-webkit-mask:radial-gradient(transparent 64%,#000 64.2%)}
+#dust i{position:absolute;width:var(--d);height:var(--d);background:#ffefb2;border-radius:50%;box-shadow:0 0 13px 3px #ffd983;animation:drift 6s ease-in-out infinite alternate;opacity:.5}
+#dust i:nth-child(3n){width:calc(1.6 * var(--d));height:calc(1.9 * var(--d));clip-path:polygon(50% 0,61% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);background:#fff8be;opacity:1}
+#dust i:nth-child(even){filter:blur(4px)}
+@keyframes drift{0%{opacity:.15;translate:0 0}100%{opacity:.76;translate:12px -25px}}
+.handset #case{inset:50% auto auto 50%;width:423px;height:882px;transform:translate(-50%,-50%) scale(var(--zoom));border-radius:71px;background:linear-gradient(105deg,#f3f4ff,#5a637e 2%,#e9ebfa 6%,#343748 17%,#373948 74%,#9296a9 90%,#e1e5f1 96%,#434654);box-shadow:0 40px 80px -12px #060627a6,0 6px 14px #0006,0 0 1px 1.4px #303141,inset 1px 1px 2px #fff9,inset -1px -1px 2px #0009}
+.handset #case:before{content:'';position:absolute;inset:4px;border-radius:67px;background:#08090e;box-shadow:0 0 1px 1px #15131e,inset 0 0 2px 1px #555966}
+.handset #screen{inset:15px;border-radius:56px;box-shadow:0 0 0 1px #000;--top:58px;--bottom:33px;--side:17px}
+.handset .keys{display:block}
+.keys i{position:absolute;left:-4px;top:167px;width:4px;height:30px;border-radius:3px 0 0 3px;background:linear-gradient(#aeb4c9,#4e5263 7%,#8a91a4 94%,#36394b);box-shadow:inset 1px 0 1px #ccc9,0 1px 2px #040321}
+.keys i:nth-child(2){top:227px;height:64px}
+.keys i:nth-child(3){top:308px;height:64px}
+.keys i:nth-child(4){left:100%;top:245px;height:99px;rotate:180deg}
+.handset #statusbar{display:flex;position:absolute;inset:0 0 auto;height:56px;align-items:center;justify-content:space-between;padding:0 31px 0 48px;z-index:24;color:white;font:700 17px/1 -apple-system,system-ui,sans-serif;letter-spacing:-.35px;pointer-events:none}
+#statusbar svg{height:16px;width:79px;filter:none}
+#statusbar i{position:absolute;top:11px;left:50%;translate:-50% 0;width:116px;height:34px;border-radius:22px;background:#06070a}
+#statusbar i:after{content:'';width:12px;height:12px;background:radial-gradient(circle at 42% 35%,#383854,#161634 29%,#080913 56%,#161722);border-radius:50%;position:absolute;right:11px;top:11px}
+.handset #homebar{display:block;position:absolute;bottom:9px;left:50%;translate:-50% 0;width:134px;height:5px;border-radius:20px;background:#161224dc;pointer-events:none;z-index:24}
+.handset .brand{width:74%;top:13.7%}
+.handset .hud{top:61px}
+.handset .startbar{bottom:10.8%}
+.handset .layout{--size:371px}
+.handset .startbar .primary{width:53%;font-size:31px}
+.handset .gamebar{top:60px}
+.handset #screen dialog{max-height:705px}

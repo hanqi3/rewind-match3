@@ -37,3 +37,33 @@ for(let mode of ['row','col','shuffle','hammer']){
  assert.deepEqual([...g.crystalMask],oldIce);assert.equal(g.tools[mode],1)
 }
 console.log('Passed formation, all 10 pairs, invalid swaps, 100 tutorial seeds, freeze, rewind, four tools');
+const V=require('../site/dist/powers.js');
+function checkEffects(res){
+ let f=res.initial;
+ for (const wave of res.waves){
+  const p=V.plan(wave,f);
+  assert(Number.isFinite(p.wait)&&p.wait>0);
+  for(const i of [...wave.out.removable,...wave.damaged])assert(Number.isFinite(p.at.get(i)));
+  for(const sp of wave.out.spawns){
+   assert(sp.sources.length>=4);
+   assert.equal(wave.after.cells[sp.landed].special,sp.special);
+  }
+  f=wave.after;
+ }
+}
+for(const kind of types)for(let n=1;n<=45;n++){
+ const g=R.create(n,n*47+11), i=g.cells.findIndex((c,j)=>j>=25&&!c.lockHP);
+ g.cells[i].special=kind;
+ if(kind==='rocket')g.cells[i].dir=n%2?'h':'v';
+ const seed=g.seed, expected=R.aim(g,i);
+ assert.equal(seed,g.seed);
+ const res=R.turn(g,i,i),w=res.waves[0];
+ assert.deepEqual(new Set(expected),new Set([...w.out.removable,...w.damaged]));
+ checkEffects(res);
+}
+for(const a of types)for(const b of types){
+ const g=R.create(2,145);
+ g.cells[27].special=a;g.cells[28].special=b;
+ checkEffects(R.turn(g,27,28));
+}
+console.log('Passed 180 power previews and animation timelines for all ordered pairs');

@@ -10,12 +10,31 @@
 <link rel="preload" as="image" href="assets/garden.webp">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=41">
+<link rel="stylesheet" href="device.css?v=41">
+<link rel="stylesheet" href="powers.css?v=41">
 </head>
 <body>
+<div id="sky" aria-hidden="true"><div class="dial"></div><div id="dust"></div></div>
+<div id="case">
+  <div class="keys" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div id="screen">
+    <div id="statusbar" aria-hidden="true">
+      <time></time><i></i>
+      <svg viewBox="0 0 80 16" fill="currentColor">
+        <rect x="1" y="10" width="3.5" height="5" rx="1"/><rect x="6" y="7" width="3.5" height="8" rx="1"/><rect x="11" y="4" width="3.5" height="11" rx="1"/><rect x="16" y="1" width="3.5" height="14" rx="1"/>
+        <path d="M25 5Q34 -3 43 5L41 7Q34 1 27 7ZM28 8Q34 3 40 8L38 10Q34 7 30 10ZM31 11.5Q34 9 37 11.5L34 15Z"/>
+        <rect x="49" y="1.6" width="25.5" height="12.8" fill="none" stroke="currentColor" opacity=".65" rx="3.5" stroke-width="1.2"/>
+        <rect x="51.2" y="3.8" width="21" height="8.4" rx="1.6"/><path d="M76 6Q80 8 76 10Z"/>
+      </svg>
+    </div>
 <div id="garden"></div><div id="glints"></div>
 <main></main>
 <div id="effects"></div><div id="toast" role="status"></div>
-<dialog aria-labelledby="title"></dialog>
-<script src="levels.js"></script><script src="game.js"></script><script src="audio.js"></script><script src="app.js"></script>
+<div id="shade"></div><div id="homebar" aria-hidden="true"></div>
+<dialog aria-modal="true" aria-labelledby="title"></dialog>
+  </div>
+</div>
+<script src="device.js?v=41"></script>
+<script src="levels.js?v=41"></script><script src="game.js?v=41"></script><script src="audio.js?v=41"></script><script src="powers.js?v=41"></script><script src="app.js?v=41"></script>
 </body></html>

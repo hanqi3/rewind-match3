@@ -1,0 +1,45 @@
+/* Color and motion identify the four kinds even in a busy cascade. */
+.tile.special{z-index:3;--glow:#ffab27;--base:#c33e14}
+.tile.special.tnt{--glow:#ff6a33;--base:#9d193e}
+.tile.special.propeller{--glow:#02fbd3;--base:#046ca4}
+.tile.special.light{--glow:#e7a8ff;--base:#6a25d8}
+.tile.special .halo{position:absolute;inset:1%;border-radius:36%;background:radial-gradient(ellipse at center,#fff7c3 4%,var(--glow) 40%,var(--base) 100%);box-shadow:0 0 0 1.7px #fffce1,inset 0 -3px 0 #3b166969,0 0 9px 1px var(--glow);animation:hum 1.45s ease-in-out alternate infinite;pointer-events:none}
+@keyframes hum{to{box-shadow:0 0 0 1.7px white,inset 0 -3px 0 #3b166969,0 0 14px 3px var(--glow);filter:saturate(1.14) brightness(1.12)}}
+.tile.special img,.ice+.tile.special img{position:relative;width:101%;filter:drop-shadow(0 1px 1px #3d216a9c) drop-shadow(0 0 2px #fff);animation:floatPower 1.5s ease-in-out infinite alternate}
+@keyframes floatPower{to{translate:0 -5%;scale:1.065}}
+.tile.special.propeller img{animation:spinPower 2.8s linear infinite}
+@keyframes spinPower{to{transform:rotate(360deg)}}
+.tile.special.tnt img{transform-origin:center bottom;animation:fuse 1.5s ease-in-out infinite}
+@keyframes fuse{0%,50%,100%{scale:.97}65%,87%{scale:1.07;filter:brightness(1.23) drop-shadow(0 0 3px #fff)}}
+.tile.special.light .halo{background:conic-gradient(#ff3265,#ffe63b,#3aff79,#20edff,#694aff,#fd28ea,#ff3265);animation:prism 2s infinite linear}
+@keyframes prism{to{filter:hue-rotate(360deg)}}
+.special .halo:after,.special .halo:before{content:'';position:absolute;width:29%;height:35%;background:white;left:0;top:-6%;clip-path:polygon(50% 0,61% 37%,100% 50%,61% 62%,50% 100%,38% 62%,0 50%,37% 37%);animation:shimmer 1.7s infinite ease-in-out}
+.special .halo:after{left:79%;top:70%;animation-delay:-.8s}
+@keyframes shimmer{0%,100%{scale:.3;opacity:.4}40%{scale:1.2;opacity:1;rotate:35deg}}
+.tile.special:after{content:'';position:absolute;inset:-12%;border-radius:42%;border:1.5px solid white;animation:radiate 2s infinite;pointer-events:none}
+@keyframes radiate{0%{scale:.79;opacity:.96}62%,100%{scale:1.08;opacity:0}}
+.tile.rocket.h .halo{background:linear-gradient(var(--base),#ffcd43 35%,#fffacd 50%,#ffcd43 65%,var(--base))}
+.tile.rocket.v .halo{background:linear-gradient(90deg,var(--base),#ffcd43 35%,#fffacd 50%,#ffcd43 65%,var(--base))}
+.tile.special.selected{z-index:7}.tile.special.selected img{scale:1.17}
+#board.aim .tile:not(.lit):not(.selected){opacity:.48;filter:saturate(.5)}
+#board.aim .tile.lit{box-shadow:inset 0 0 0 2px #ffffef,inset 0 0 11px 3px var(--shine,#ffd01e);background:#fff8b388;border-radius:20%}
+#board.aim .tile.lit.selected{background:white}
+.energy{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;z-index:6}
+#screen #effects{z-index:7}
+#screen #toast{z-index:8;font-size:clamp(18px,5.5cqw,25px);max-width:96%;text-align:center}
+#screen #freeze{z-index:9;pointer-events:none}
+#screen .gain{font-size:clamp(17px,4.7cqw,25px)}
+#guide.power-msg{box-shadow:0 2px 0 #712d6c,0 0 0 2px #fff7a5,0 0 12px #ffd14b99;background:linear-gradient(#8245db,#5f29ad);color:#fff7a1}
+#screen .try{font-size:18px;min-height:46px;margin:3px auto 14px}
+#screen .practiceBar{align-items:center;gap:8px;padding:11px 12px 15px}
+.practiceBar button{border-radius:16px;flex:1;font-size:16px;border:2px solid #fffece;background:linear-gradient(#69d7ff,#1786f5);padding:9px 4px 11px;box-shadow:inset 0 -4px 0 #1b58bf,0 2px 0 #104c94;text-shadow:var(--stroke)}
+.practiceBar button:first-child{background:linear-gradient(#afff53,#46c41a);box-shadow:inset 0 -4px 0 #21900d,0 2px 0 #136718}
+#screen .sandbox{justify-content:center;gap:10px;align-items:center;padding:10px 5px 13px}
+.sandbox img{height:clamp(28px,4.8cqh,44px);width:auto}
+.sandbox span{font-size:14px}
+#screen .sandbox{gap:4px;padding:6px 5px 10px}
+.sandbox button{flex-direction:column;min-width:0;flex:1;gap:3px;border-radius:14px;background:#115fa777;padding:4px 1px}
+.sandbox .picked{background:#21469d;box-shadow:0 0 0 2px #ffe483}
+.sandbox button img{height:clamp(26px,4.15cqh,39px)}
+@container game (max-height:710px){.sandbox button{padding:2px 0}.sandbox button img{height:24px}.sandbox span{font-size:13px}#screen .practiceBar{padding:6px 8px 9px}#screen #guide{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.tile.special:after,.special .halo:after,.special .halo:before{display:none}#dust i{animation:none}}

@@ -7,6 +7,7 @@ P.level=Math.min(45,Math.max(1,Number(P.level)||1));
 function save(){try{localStorage.setItem('rw_meta_v1',JSON.stringify(P))}catch{}}
 // One local checkpoint, committed after a resolved turn. Never replay a reward.
 function checkpoint(){
+ if(g?.practice)return;
  if(!g || R.won(g) || (!g.movesLeft&&!g.freeze))delete P.match;
  else P.match=JSON.parse(JSON.stringify({...g,level:g.level.id},(k,v)=>v instanceof Set?[...v]:v));
  save();
@@ -41,7 +42,12 @@ function audio(){
 document.addEventListener('pointerdown',()=>{if(!started){started=true;A.unlock();audio()}},{capture:true,once:true});
 for(let i=0;i<16;i++){new Image().src='assets/'+i+'.webp'}
 $('#glints').innerHTML=Array.from({length:33},()=>`<i style="left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:-${Math.random()*6}s;animation-duration:${2.5+Math.random()*4}s"></i>`).join('');
+function clearEffects(){
+ clearTimeout(toastTimer);$('#toast').classList.remove('show');
+ $('#effects').replaceChildren();document.querySelectorAll('canvas.energy').forEach(el=>el.remove());
+}
 function home(){
+ clearEffects();
   g=null;close();clearTimeout(timer);document.body.className='';audio();
   main.innerHTML=`<img class="brand" alt="Rewind" src="assets/rewind.webp">
   <div class="hud"><div class="bank" aria-label="金币 ${P.coins}">${gem(14)}${P.coins}</div><div class="bank" aria-label="星星">${gem(2)}${Object.values(P.stars).reduce((a,b)=>a+b,0)}</div>
@@ -57,10 +63,12 @@ function toast(text){
 function show(kind,title,html,back='close'){
   modal=kind; stopHint();drag=null;queued=null;
   dialog.innerHTML=`<div class="cap"><h2 id="title">${title}</h2>${back?round(back,'close','关闭'):''}</div><div class="paper">${html}</div>`;
-  if(!dialog.open)dialog.showModal();
+  if(!dialog.open)dialog.show();
+  main.inert=true;$('#screen').classList.add('popup');
+  dialog.querySelector('button:enabled')?.focus({preventScroll:true});
   dialog.scrollTop=0;dialog.querySelector('.paper').scrollTop=0;
 }
-function close(){modal='';dialog.close();if(g&&!busy)hintLater()}
+function close(){modal='';dialog.close();main.inert=false;$('#screen').classList.remove('popup');if(g&&!busy)hintLater()}
 function settings(){
   const on=(k,label)=>`<button class="setting" data-act="set-${k}" role="switch" aria-checked="${!!P[k]}">${label}<i></i></button>`;
   show('settings',g?'暂停游戏':'游戏设置',`<div class="settings">${on('music','背景音乐')+on('sound','消除音效')+on('haptics','触感反馈')+on('hints','交换提示')}</div>
@@ -74,7 +82,7 @@ function map(ch=RWLevels[P.level-1].chapter){
 }
 function guide(){
  const rows=[[6,'直线四连','横向或纵向清除一整排'],[7,'T 形或 L 形','炸开周围 5 × 5 区域'],[8,'同色 2 × 2 方块','飞向目标，消除周围 3 × 3 区域'],[9,'直线五连','与普通棋子交换，清除该颜色'],[10,'时砂倒带','合成道具获得时砂。花 1 枚回到上一步，消除裂纹可冻结 3 秒，期间交换不耗步。'],[15,'冰晶','消除冰晶上的棋子即可收集'],[11,'时间锁','消除相邻棋子破锁，红色倒计时结束后变为裂纹。']];
- show('guide','玩法手册',`<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${btn('close','知道了')}`)
+ show('guide','玩法手册',`${!g?.practice?'<button class="primary try" data-act="practice">试用特殊棋子</button>':''}<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${btn('close','知道了')}`)
 }
 function goalHTML(f){
  const list=Object.entries(f.need);
@@ -85,6 +93,7 @@ function goalHTML(f){
 }
 const tools=[['undo','倒带',10],['hammer','锤子',12],['row','清行',6],['col','清列',6],['shuffle','洗牌',13]];
 function hud(f=R.frame(g)){
+ if(g.practice)return;
  $('.goals').innerHTML=goalHTML(f);$('.moves b').textContent=f.movesLeft;$('.moves').classList.toggle('low',f.movesLeft<=5);$('.score b').textContent=f.score;
  for(const [k] of tools){
    const el=$('[data-act="'+k+'"]'),undo=k==='undo';
@@ -92,7 +101,25 @@ function hud(f=R.frame(g)){
    el.disabled=!n||(undo&&(!g.previous||!!g.freeze));el.classList.toggle('active',k===tool);el.querySelector('.badge').textContent=n;
  }
 }
+let parked=null;
+function practice(reset=false,solo=null){
+ if(!reset)parked=g;
+ const demo=R.create(2);
+ demo.practice=true;demo.solo=solo;
+ demo.level={...demo.level,target:Infinity};demo.movesLeft=999;
+ demo.need={0:20,1:20,2:20,3:20,4:20,5:20};
+ for(const [index,kind] of (solo?[[27,solo]]:[[10,'rocket'],[11,'tnt'],[44,'propeller'],[45,'light']])){
+   demo.cells[index].special=kind;
+   if(kind==='rocket')demo.cells[index].dir='h';
+ }
+ boot(2,demo);
+}
+function leavePractice(){
+ const original=parked;parked=null;
+ if(original)boot(original.level.id,original);else home();
+}
 function boot(id,restored=null){
+ clearEffects();
  close();stopHint();chosen=tool=drag=queued=null;busy=false;g=restored?{...restored,level:RWLevels[id-1]}:R.create(id);checkpoint();
  document.body.className='playing';audio();
  main.innerHTML=`<div class="gamebar">${round('settings','pause','暂停')}<strong>第 ${id} 关</strong>${round('guide','book','玩法')}</div>
@@ -102,9 +129,18 @@ function boot(id,restored=null){
  <div class="score">得分<br><b></b></div></div>
  <div id="field"><div class="frame"><div id="board" role="grid" aria-label="三消棋盘" tabindex="0"></div></div><div id="guide" aria-live="polite"></div></div>
  <div class="dock">${tools.map(([k,label,id])=>`<button title="${label}" aria-label="${label}" data-act="${k}" class="tool">${gem(id,k==='row'?'h':'')}${k==='undo'?icon('undo'):''}<b class="badge"></b></button>`).join('')}</div></div><div id="freeze"></div>`;
+ if(g.practice){
+  $('.gamebar').innerHTML=round('leave','left','退出试用')+'<strong>道具试用</strong>'+round('guide','book','玩法');
+  $('.panel').classList.add('sandbox');$('.panel').innerHTML=Object.entries(specialID).map(([key,num])=>'<button data-act="solo-'+key+'" class="'+(g.solo===key?'picked':'')+'" aria-label="单独试用'+Powers.names[key]+'">'+gem(num)+'<span>'+Powers.names[key]+'</span></button>').join('');
+  $('.dock').classList.add('practiceBar');$('.dock').innerHTML='<button data-act="resetDemo">'+(g.solo?'组合试用':'重新摆放')+'</button><button data-act="leave">退出试用</button>';
+ }
  draw();hud();attach();hintLater(!restored);
 }
 function tip(){
+  if(g.practice){
+    if(g.solo)return g.cells.some(c=>c.special)?'按住看范围，松手引爆 · 不消耗步数':'点上方道具再次试用';
+    return g.cells.some(c=>c.special)?'点上方单独试用，滑动相邻道具组合':'点「重新摆放」再试一组';
+  }
   if(tool)return {row:'点选要清除的一行',col:'点选要清除的一列',hammer:'点选要敲碎的棋子'}[tool];
   if(P.hints&&g.level.id===1&&g.movesLeft===g.level.moves&&!g.rewinds&&!g.previous)return '把红心向上滑，合成火箭';
   if(g.level.id<4&&g.cells.some(c=>c.special))return '点击引爆道具，或滑向另一个道具';
@@ -120,7 +156,7 @@ function stopHint(){
 }
 function hintLater(first=false){
  stopHint();if(!g||busy||modal)return;$('#guide').textContent=tip();
- if(!P.hints||tool||chosen!=null)return;
+ if(g.practice||!P.hints||tool||chosen!=null)return;
  timer=setTimeout(()=>{
    if(!g||busy||modal||drag)return;
    const {a,b}=g.level.id===1&&!g.previous&&!g.rewinds&&g.movesLeft===g.level.moves?{a:36,b:28}:R.options(g)[0]||{};
@@ -154,6 +190,7 @@ function undo(){
 function action(k){
  if(busy){if(k==='settings')caughtPause=true;return}
  sfx('click');
+ if(g?.practice&&k.startsWith('solo-'))return practice(true,k.slice(5));
  if(k.startsWith('set-')){const key=k.slice(4);P[key]=!P[key];save();audio();settings();return}
  if(k.startsWith('level-')){
    const id=+k.slice(6);
@@ -170,6 +207,9 @@ function action(k){
    return
  }
  switch(k){
+ case 'practice':practice();break;
+ case 'resetDemo':practice(true);break;
+ case 'leave':leavePractice();break;
  case 'mute':P.music=P.sound=!(P.music||P.sound);save();home();break;
  case 'start':resume();break;
  case 'map':map();break;
@@ -191,7 +231,8 @@ function action(k){
 }
 document.addEventListener('click',e=>{const k=e.target.closest('[data-act]');if(k&&!k.disabled)action(k.dataset.act)});
 dialog.addEventListener('cancel',e=>{e.preventDefault();if(!['lost','won'].includes(modal))close()});
-document.addEventListener('visibilitychange',()=>{audio();if(document.hidden&&g&&!modal)action('settings')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal&&!['lost','won'].includes(modal)){e.preventDefault();close()}});
+document.addEventListener('visibilitychange',()=>{audio();if(document.hidden&&g&&!g.practice&&!modal)action('settings')});
 
 
 // Interaction and playback
@@ -200,16 +241,17 @@ const loc=i=>'--x:'+i%8+';--y:'+(i>>3);
 const duration=ms=>matchMedia('(prefers-reduced-motion: reduce)').matches?Math.round(ms*.35):ms;
 function draw(f=R.frame(g),before=null){
  const board=$('#board');
+ board.classList.remove('aim');
  board.innerHTML=f.cells.map((c,i)=>{
    const style=loc(i),lock=c.lockHP>0;
-   return `<div style="${style}" class="slot ${(i%8+(i>>3))%2?'alt':''} ${f.ice.includes(i)?'ice':''}"></div><div id="t${i}" style="${style}" role="gridcell" aria-label="${lock?'时间锁':RWCore.SPECIAL_NAME[c.special]||RWCore.COLOR_NAME[c.type]}" class="tile${c.special?' special':''}${lock?' lock':''}${i===chosen?' selected':''}${c.cracked?' crack':''}">${gem(lock?11:specialID[c.special]??c.type,c.dir)}${lock&&(c.lockTimer||c.lockHP>1)?'<b>'+(c.lockTimer?'⏱'+c.lockTimer:'×2')+'</b>':''}</div>`
+   return `<div style="${style}" class="slot ${(i%8+(i>>3))%2?'alt':''} ${f.ice.includes(i)?'ice':''}"></div><div id="t${i}" style="${style}" role="gridcell" aria-label="${lock?'时间锁':RWCore.SPECIAL_NAME[c.special]||RWCore.COLOR_NAME[c.type]}" class="tile${c.special?' special '+c.special+' '+(c.dir||''):''}${lock?' lock':''}${i===chosen?' selected':''}${c.cracked?' crack':''}">${c.special?'<i class="halo"></i>':''}${gem(lock?11:specialID[c.special]??c.type,c.dir)}${lock&&(c.lockTimer||c.lockHP>1)?'<b>'+(c.lockTimer?'⏱'+c.lockTimer:'×2')+'</b>':''}</div>`
  }).join('');
  if(!before)return;
  const index=new Map(before.cells.map((c,i)=>[c,i]));
  f.cells.forEach((c,i)=>{
    let j=index.get(c);
    if(j===i)return;
-   if(j==null&&c.special){tile(i).animate([{scale:.2,filter:'brightness(2)'},{scale:1.22},{scale:1}],duration(240));return}
+   if(j==null&&c.special){tile(i).animate([{scale:.12,filter:'brightness(2.2)'},{scale:1.44,offset:.46},{scale:.92,offset:.77},{scale:1}],{duration:duration(330),easing:'ease-out'});return}
    const dx=j==null?0:j%8-i%8,dy=j==null?-Math.min(4,(i>>3)+1):(j>>3)-(i>>3);
    tile(i).animate([{transform:`translate(${dx*100}%,${dy*100}%)`,opacity:j==null?0:1},{transform:'translate(0,6%)',opacity:1,offset:.81},{transform:'none'}],{duration:duration(210),easing:'ease-in',delay:duration(i%8*3),fill:'backwards'});
  })
@@ -236,7 +278,15 @@ function attach(){
    if(!e.isPrimary||e.button!==0||modal)return;
    e.preventDefault();stopHint();board.setPointerCapture(e.pointerId);
    drag={id:e.pointerId,a:cell(e),x:e.clientX,y:e.clientY};
-   if(!busy&&!tool)tile(drag.a).classList.add('selected');
+   if(!busy&&!tool){
+     tile(drag.a).classList.add('selected');
+     const kind=g.cells[drag.a].special;
+     if(kind){
+       board.classList.add('aim');board.style.setProperty('--shine',Powers.colors[kind]);
+       R.aim(g,drag.a).forEach(i=>tile(i).classList.add('lit'));
+       $('#guide').textContent=Powers.names[kind]+' · 松开引爆，滑动交换';
+     }
+   }
  };
  function slide(e,release){
    if(drag?.id!==e.pointerId)return;
@@ -254,7 +304,7 @@ function attach(){
      if(busy)queued={a,b,time:performance.now()};else move(a,b);
    }else if(release){
      drag=null;if(!busy){draw();tap(a)}
-   }else if(!busy&&!g.cells[a].lockHP)tile(a).style.transform=`translate(${dx*.65}px,${dy*.65}px) scale(1.04)`
+   }else if(!busy&&!g.cells[a].lockHP)tile(a).style.transform=`translate(${dx*.65*unitScale()}px,${dy*.65*unitScale()}px) scale(1.04)`
  }
  board.onpointermove=e=>slide(e,false);board.onpointerup=e=>slide(e,true);
  board.onpointercancel=()=>{drag=null;if(!busy){draw();hintLater()}};
@@ -267,18 +317,47 @@ function attach(){
      if(j<0||j>=64||!R.adjacent(j,cursor))return;
      if(e.shiftKey)move(cursor,j);cursor=j;
    }else if(e.key===' '||e.key==='Enter'){e.preventDefault();tap(cursor)}
-   else if(e.key==='Escape')settings();
+   else if(e.key==='Escape'){e.stopPropagation();if(g.practice)leavePractice();else settings()}
    board.querySelectorAll('.cursor').forEach(el=>el.classList.remove('cursor'));tile(cursor).classList.add('cursor');
  }
 }
-function fx(cls,i,body,frames,ms){
- const el=document.createElement('div'),box=tile(i).getBoundingClientRect();
- el.className=cls;el.innerHTML=body;el.style.cssText=`left:${box.left+box.width/2}px;top:${box.top+box.height/2}px;--u:${box.width}px`;
- $('#effects').append(el);el.animate(frames,{duration:duration(ms),fill:'both',easing:'ease-out'}).finished.then(()=>el.remove());
+function unitScale(){const el=$('#screen');return el.offsetWidth/el.getBoundingClientRect().width}
+function fx(cls,i,body,frames,ms,delay=0){
+ const el=document.createElement('div'),box=tile(i).getBoundingClientRect(),scr=$('#screen').getBoundingClientRect(),scale=unitScale();
+ el.className=cls;el.innerHTML=body;el.style.cssText=`left:${(box.left-scr.left+box.width/2)*scale}px;top:${(box.top-scr.top+box.height/2)*scale}px;--u:${box.width*scale}px`;
+ $('#effects').append(el);el.animate(frames,{duration:duration(ms),delay:duration(delay),fill:'forwards',easing:'ease-out'}).finished.then(()=>el.remove());
+ if(delay)el.animate([{opacity:0},{opacity:0}],duration(delay))
+}
+function callout(text){
+ const bar=$('#guide');
+ bar.textContent=text;bar.classList.add('power-msg');
+ bar.animate([{scale:.86},{scale:1.05},{scale:1}],duration(255));
 }
 function fireworks(w,f){
  const {effects,out,chain}=w;
+ const plan=Powers.plan(w,f);
+ const {at,gather,events}=plan;
  sfx('match',{chain});buzz(effects.length>0);
+ if(events.length){
+   Powers.stage(events);
+   const kinds=[...new Set(effects.map(e=>e.kind))];
+   if(kinds.length){
+     const key=effects.find(e=>e.kind==='light'&&e.targets)?.kind||kinds[0];
+     const title={rocket:'火箭发射',tnt:'炸弹引爆',light:'彩虹光球',propeller:'螺旋桨出击'}[key];
+     callout(title+' · 命中 '+at.size+' 格');
+     for(const kind of kinds.slice(0,3)){
+       const event=events.find(e=>kind==='tnt'?e.kind==='burst':e.kind===kind);
+       setTimeout(()=>sfx(kind),duration(event?.start||0));
+     }
+     const impact=events.find(e=>e.kind==='burst');
+     if(impact||kinds.includes('rocket')){
+       setTimeout(()=>{
+         if(!matchMedia('(prefers-reduced-motion:reduce)').matches)$('#field')?.animate([{transform:'none'},{transform:'translate(-3px,3px)'},{transform:'translate(3px,-2px)'},{transform:'translate(-1px,1px)'},{transform:'none'}],175);
+         if(impact)buzz(true);
+       },duration(impact?.start??80));
+     }
+   }
+ }
  // Carry collected pieces to their own goal counter.
  const goalKeys=Object.keys(f.need).map(Number);
  if(g.level.crystalCount)goalKeys.push(15);
@@ -289,36 +368,36 @@ function fireworks(w,f){
    const target=$('.goal img[src="assets/'+id+'.webp"]');if(!target)return;
    flown.add(id);
    const t=target.getBoundingClientRect(),o=tile(i).getBoundingClientRect();
-   const dx=t.x+t.width/2-o.x-o.width/2,dy=t.y+t.height/2-o.y-o.height/2;
-   fx('fly',i,gem(id),[{transform:'scale(.9)'},{transform:'translate('+dx*.45+'px,'+(dy*.45-45)+'px) scale(.85)'},{transform:'translate('+dx+'px,'+dy+'px) scale(.45)',opacity:.5}],365)
+   const dx=(t.x+t.width/2-o.x-o.width/2)*unitScale(),dy=(t.y+t.height/2-o.y-o.height/2)*unitScale();
+   fx('fly',i,gem(id),[{transform:'scale(.9)'},{transform:'translate('+dx*.45+'px,'+(dy*.45-45)+'px) scale(.85)'},{transform:'translate('+dx+'px,'+dy+'px) scale(.45)',opacity:.5}],365,at.get(i)||0)
  }
  out.crystalsHit.forEach(i=>collect(15,i));out.brokenAt.forEach(i=>collect(11,i));
  out.removable.forEach(i=>{const c=f.cells[i];if(!c.special&&f.need[c.type])collect(c.type,i)});
  if(out.broken)sfx('lock');if(out.crystalsHit.length)sfx('crystal');
- for(const {kind,idx,dir,target,radius} of effects.slice(0,18)){
-   sfx(kind);
-   if(kind==='rocket')fx('beam '+dir,idx,'',[{scale:'.01 1'},{scale:'1 1',offset:.5},{scale:'1 0',opacity:0}],260);
-   if(kind==='propeller'){
-     const x=(target%8-idx%8)*100,y=((target>>3)-(idx>>3))*100;
-     fx('fly',idx,gem(8),[{transform:'none'},{transform:`translate(${x/2}%,${y/2-75}%) rotate(360deg) scale(1.4)`},{transform:`translate(${x}%,${y}%) rotate(720deg)`}],260);
-   }
-   if(kind==='light'||kind==='tnt')fx('ring '+kind,idx,'',[{scale:0},{scale:radius?radius*2+1:kind==='light'?12:5,opacity:0}],390);
- }
  const colors=['#ff4658','#22bbff','#ffdf33','#9bf235','#e888fa','#ff9f31'];
  for(const i of [...out.removable,...out.brokenAt]){
-   tile(i).animate([{scale:1},{scale:1.13,filter:'brightness(1.5)',offset:.27},{scale:.18,opacity:0}],{duration:duration(150),fill:'both'});
+   const delay=at.get(i)||0, dest=gather.get(i);
+   if(dest!=null){
+     const dx=(dest%8-i%8)*100,dy=((dest>>3)-(i>>3))*100;
+     tile(i).style.zIndex=6;
+     tile(i).animate([{transform:'none'},{transform:'scale(1.12)',offset:.23,filter:'brightness(1.4)'},{transform:`translate(${dx}%,${dy}%) scale(.22)`,filter:'brightness(2.8)',opacity:.3}],{duration:duration(275),fill:'both',easing:'ease-in-out'});
+     continue;
+   }
+   tile(i).animate([{scale:1},{scale:1.2,filter:'brightness(1.9)',offset:.27},{scale:.12,opacity:0}],{duration:duration(150),delay:duration(delay),fill:'both'});
    for(let j=0;j<(out.removable.length>15?2:5);j++){
      const theta=Math.random()*Math.PI*2,r=18+Math.random()*31;
-     fx('spark',i,'',[{scale:1.1,background:j%2?'white':colors[f.cells[i].type]},{transform:`translate(${Math.cos(theta)*r}px,${Math.sin(theta)*r}px) rotate(130deg)`,opacity:0,scale:.38}],340)
+     fx('spark',i,'',[{scale:1.1,background:j%2?'white':colors[f.cells[i].type]},{transform:`translate(${Math.cos(theta)*r}px,${Math.sin(theta)*r}px) rotate(130deg)`,opacity:0,scale:.38}],340,delay)
    }
  }
  const anchor=out.removable[0]??out.brokenAt[0]??27;
- if(out.gain)fx('gain',anchor,(chain>1?'×'+chain+'　':'')+'+'+out.gain,[{scale:.5},{scale:1.1,offset:.23},{translate:'-50% -150%',opacity:0}],620);
+ if(out.gain)fx('gain',anchor,(chain>1?'×'+chain+'　':'')+'+'+out.gain,[{scale:.5},{scale:1.1,offset:.23},{translate:'-50% -150%',opacity:0}],620,at.get(anchor)||0);
+ return plan.wait;
 }
 async function move(a,b,mode=null){
  if(busy||modal)return;
  busy=true;drag=null;stopHint();chosen=tool=null;
- const before=R.frame(g);draw(before);
+ const before=R.frame(g);draw(before);$('#guide').textContent=tip();
+ if(!mode&&(g.cells[a].lockHP||g.cells[b].lockHP)){busy=false;toast('先消除时间锁旁的棋子');hintLater();return}
  const res=R.turn(g,a,b,mode);
  if(a!==b){
    const x=(b%8-a%8)*100,y=((b>>3)-(a>>3))*100;
@@ -331,21 +410,31 @@ async function move(a,b,mode=null){
  if(res){
    let f=res.initial;draw(f,mode==='shuffle'?before:null);hud(f);
    if(mode){sfx('boosterShuffle');if(mode==='shuffle')await sleep(duration(260))}
-   if(res.label){sfx('combo');toast(res.label);await sleep(duration(130))}
+   if(res.label){
+     sfx('combo',{level:2});toast(res.label);
+     for(const i of [a,b])tile(i).animate([{scale:1},{scale:1.36,filter:'brightness(1.7)'},{scale:1}],duration(240));
+     await sleep(duration(230))
+   }
    for(const w of res.waves){
-     fireworks(w,f);
-     await sleep(duration(w.effects.some(e=>e.kind==='propeller')?260:155));
+     const time=fireworks(w,f);
+     await sleep(duration(time));
      draw(w.after,f);hud(w.after);f=w.after;
      if(w.out.spawns.length){
        sfx('propsBurst');
-       if(!res.label)$('#guide').textContent=RWCore.SPECIAL_NAME[w.out.spawns[0].special]+'合成成功';
+       const born=w.out.spawns;
+       Powers.stage(born.map(sp=>({kind:'born',idx:sp.landed,start:0,length:510,tint:Powers.colors[sp.special]})));
+       const name=Powers.names[born[0].special];
+       callout(name+'合成成功'+(born.length>1?' ×'+born.length:''));
+       if(w.chain===1&&!res.label)toast(name+'就绪');
+       buzz(true);
      }
-     await sleep(duration(235))
+     await sleep(duration(w.out.spawns.length?485:235))
    }
    if(res.freeze){sfx('freeze');toast('时间冻结！交换不耗步')}
    if(res.shuffled){toast('没有可行交换，自动洗牌');draw(R.frame(g),f);await sleep(duration(265))}
  }
- draw();hud();busy=false;checkpoint();
+ draw();hud();busy=false;checkpoint();$('#guide').classList.remove('power-msg');
+ if(g.practice){g.movesLeft=999;g.freeze=0;caughtPause=false;queued=null;hintLater();return}
  if(R.won(g)||(!g.movesLeft&&!g.freeze)){queued=null;caughtPause=false;end(R.won(g));return}
  if(caughtPause){caughtPause=false;settings();return}
  hintLater();
@@ -354,7 +443,7 @@ async function move(a,b,mode=null){
 let last=performance.now();
 setInterval(()=>{
  const now=performance.now(),dt=now-last;last=now;
- if(!g||busy||modal||document.hidden||!g.freeze)return;
+ if(!g||busy||modal||document.hidden||!g.freeze||g.practice)return;
  g.freeze=Math.max(0,g.freeze-dt);document.body.classList.toggle('frozen',!!g.freeze);
  $('#freeze').textContent=g.freeze?'冻结 '+(g.freeze/1000).toFixed(1)+' 秒':'';
  if(!g.freeze){checkpoint();hud();sfx('freezeEnd');if(!g.movesLeft)end(false)}

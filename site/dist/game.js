@@ -126,7 +126,7 @@ function turn(g,a,b=a,tool=null,animate=true){
     const res=C.expandBlast(g,info?[...info.clearSet]:seeds,opts,rand);
     if([...res.toClear].some(i=>cells[i].cracked))freeze=true;
     const out=C.applyWave(g,info,res,++chain,chain===1?label:null,rand);
-    if(animate)waves.push({out,effects:res.effects,after:frame(g),chain});
+    if(animate)waves.push({out,effects:res.effects,after:frame(g),chain,damaged:[...res.lockDamage.keys()]});
     info=C.analyze(cells);seeds=[];opts={};
     if(chain>100)throw Error('Cascade limit');
   }
@@ -135,6 +135,13 @@ function turn(g,a,b=a,tool=null,animate=true){
   if(shuffled)shuffle(g);
   return {waves,initial,expired,shuffled,freeze,label:label?.title,chain};
 }
-root.Rewind={create,turn,options,won,locks,rewind,adjacent,frame,random};
+// Resolve only the first blast on a private random stream. A preview must never spend a move.
+function aim(g,i){
+  if(!g.cells[i]?.special)return [];
+  const copy={...g};
+  const hit=C.expandBlast(copy,[i],{},()=>random(copy));
+  return [...hit.toClear,...hit.lockDamage.keys()];
+}
+root.Rewind={aim,create,turn,options,won,locks,rewind,adjacent,frame,random};
 if(typeof module!=='undefined')module.exports=root.Rewind;
 })(globalThis);

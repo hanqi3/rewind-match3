@@ -71,26 +71,26 @@
       if (!used.has(mid) && isColor(cells[mid])) return mid;
       return list.find(i => !used.has(i) && isColor(cells[i])) ?? null;
     };
-    const pushSpecial = (idx, special, dir = null) => { if (idx == null || used.has(idx)) return; const src = cells[idx]; if (!isColor(src)) return; used.add(idx); specials.push({ idx, special, dir, type: src.type }); };
+    const pushSpecial = (idx, special, dir, sources) => { if (idx == null || used.has(idx)) return; const src = cells[idx]; if (!isColor(src)) return; used.add(idx); specials.push({ idx, special, dir, sources: [...new Set(sources)], type: src.type }); };
     const longRunsAll = [...runsH, ...runsV].filter(r => r.length >= 4);
 
     // 1) 五连（或更长）→ 光球
-    [...runsH, ...runsV].filter(r => r.length >= 5).forEach(run => { const idx = pickIn(run); pushSpecial(idx, 'light'); run.forEach(i => used.add(i)); });
+    [...runsH, ...runsV].filter(r => r.length >= 5).forEach(run => { const idx = pickIn(run); pushSpecial(idx, 'light', null, run); run.forEach(i => used.add(i)); });
     // 2) L / T 交叉 → TNT
     intersections.forEach(idx => {
       const hr = runsH.find(r => r.includes(idx)), vr = runsV.find(r => r.includes(idx));
       if (!hr || !vr) return;
       if (hr.length >= 5 || vr.length >= 5) { hr.forEach(i => used.add(i)); vr.forEach(i => used.add(i)); return; }
-      if (!used.has(idx)) pushSpecial(idx, 'tnt');
+      if (!used.has(idx)) pushSpecial(idx, 'tnt', null, [...hr,...vr]);
       hr.forEach(i => used.add(i)); vr.forEach(i => used.add(i));
     });
     // 3) 2×2 方块 → 螺旋桨
-    blocks.forEach(block => { if (block.some(i => used.has(i))) return; const idx = pickIn(block); pushSpecial(idx, 'propeller'); block.forEach(i => used.add(i)); });
+    blocks.forEach(block => { if (block.some(i => used.has(i))) return; const idx = pickIn(block); pushSpecial(idx, 'propeller', null, block); block.forEach(i => used.add(i)); });
     // 4) 四连直线 → 火箭（横向四连清整行，竖向四连清整列）
     longRunsAll.filter(r => r.length === 4).forEach(run => {
       if (run.some(i => used.has(i))) return;
       const idx = pickIn(run); const dir = runsH.includes(run) ? 'h' : 'v';
-      pushSpecial(idx, 'rocket', dir);
+      pushSpecial(idx, 'rocket', dir, run);
       run.forEach(i => used.add(i));
     });
     return { all, H, V, intersections, collapse, clearSet, spawn: specials[0]?.idx ?? null, specials, longRuns: longRunsAll, runsH, runsV };
@@ -282,7 +282,7 @@
         else blast(target,kind==='propeller2'?1:2);
       }
     }
-    if(has('light'))opts.fx.push({kind:'light',idx:b});
+    if(has('light'))opts.fx.push({kind:'light',idx:b,targets:[...seeds],dual:kind==='light2'});
     return { seeds, opts, title, sub, bonus, kind };
   }
   const SPECIAL_NAME = { rocket: '火箭', tnt: 'TNT', light: '光球', propeller: '螺旋桨' };
@@ -311,7 +311,7 @@
       if(!c.special && state.need?.[c.type]) state.need[c.type]--;
       cells[i]=null;
     });
-    for (const sp of spawns) cells[sp.idx]=makeCell(sp.type,sp);
+    const newborn=spawns.map(sp=>cells[sp.idx]=makeCell(sp.type,sp));
     // 固定锁的位置，分段压实。先生成道具再下落，避免覆盖已有道具。
     for(let x=0;x<8;x++){
       let write=56+x;
@@ -325,6 +325,7 @@
       }
       for(;write>=x;write-=8)cells[write]=makeCell(undefined,{},rand);
     }
+    spawns.forEach((sp,k)=>sp.landed=cells.indexOf(newborn[k]));
     const sandGain = spawns.length;
     if (spawns.length) state.sand = Math.min(9, (state.sand || 0) + spawns.length);
     return { gain, removable, crystalsHit, broken, brokenAt, spawns, sandGain, collapse: !!(info && info.collapse.size) };
