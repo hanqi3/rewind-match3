@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import Combine
+import AVFoundation
 
 enum AppScreen { case login, main }
 enum MainTab: String, CaseIterable, Identifiable {
@@ -40,10 +42,21 @@ final class AppModel: ObservableObject {
     @Published var pendingTutorialPrompt = false
     @Published var toastText: String?
     @Published var showDailyReward = false
+    /// Music bed switch. Stored in UserDefaults (not in PlayerProfile) so the
+    /// Codable save schema stays untouched and old saves keep decoding.
+    /// Setting it persists the preference and fades the music bed in/out.
+    @Published var musicEnabled: Bool = AudioDirector.shared.isMusicEnabled {
+        didSet {
+            guard oldValue != musicEnabled else { return }
+            audio.setMusicEnabled(musicEnabled)
+        }
+    }
 
     let demoScreen: String?
     var isDemo: Bool { demoScreen != nil }
     private let saveKey = "rw_ios_profile_v2"
+    private let audio = AudioDirector.shared
+    private var cancellables = Set<AnyCancellable>()
     private var reportedKeys: Set<String> = []
     private var toastTask: Task<Void, Never>?
 
@@ -55,6 +68,31 @@ final class AppModel: ObservableObject {
             demoScreen = nil
         }
         configureInitialState()
+        audio.configure()
+        audio.setMusicEnabled(musicEnabled)
+        bindAudio()
+    }
+
+    /// Keeps the background music in sync with navigation: the game bed plays
+    /// while a level session is on screen, the lobby bed everywhere else
+    /// (login, home, map, profile, pregame, settings sheet…).
+    private func bindAudio() {
+        let loggedIn = $screen
+            .map { $0 == .main }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+        let inGame = $session
+            .map { $0 != nil }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+        Publishers.CombineLatest(loggedIn, inGame)
+            .map { pair -> Bool in pair.0 && pair.1 }
+            .removeDuplicates()
+            .sink { [weak self] isGame in
+                guard let self else { return }
+                self.audio.setTrack(isGame ? .game : .lobby)
+            }
+            .store(in: &cancellables)
     }
 
     private func configureInitialState() {
@@ -222,7 +260,10 @@ final class AppModel: ObservableObject {
         withAnimation(.easeInOut(duration: 0.25)) { tab = .map }
     }
 
-    func updateSetting(sound: Bool? = nil, haptics: Bool? = nil, adaptive: Bool? = nil) {
+    /// Updates player settings. `music` is independent from the profile's
+    /// legacy "sound" (SFX) switch and also works while logged out.
+    func updateSetting(sound: Bool? = nil, haptics: Bool? = nil, adaptive: Bool? = nil, music: Bool? = nil) {
+        if let music { setMusicEnabled(music) }
         guard var p = profile else { return }
         if let sound { p.settings.soundOn = sound }
         if let haptics { p.settings.hapticsOn = haptics }
@@ -230,6 +271,20 @@ final class AppModel: ObservableObject {
         profile = p
         applySettings(p.settings)
         save()
+    }
+
+    /// Explicit setter for the music bed toggle (persists + fades audio).
+    func setMusicEnabled(_ enabled: Bool) {
+        if musicEnabled != enabled {
+            musicEnabled = enabled
+        } else {
+            audio.setMusicEnabled(enabled)
+        }
+    }
+
+    /// Convenience for a header speaker button.
+    func toggleMusic() {
+        setMusicEnabled(!musicEnabled)
     }
 
     func showToast(_ text: String) {
@@ -275,7 +330,7 @@ final class AppModel: ObservableObject {
         guard goNext else { tab = .map; return }
         let nextID: Int
         if session.level.tutorial { nextID = 1 }
-        else if session.level.id >= 15 { tab = .map; return }
+        else if session.level.id >= Levels.lastID { tab = .map; return }
         else { nextID = session.level.id + 1 }
         guard let p = profile, nextID <= p.unlockedMax, let lv = Levels.all.first(where: { $0.id == nextID }) else {
             tab = .map

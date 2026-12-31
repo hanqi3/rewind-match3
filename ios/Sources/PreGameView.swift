@@ -8,6 +8,22 @@ struct PreGameView: View {
     private var level: LevelDefinition { ctx.level }
     private var diff: DifficultyProfile { ctx.difficulty }
 
+    /// Locks that tick down every move.
+    private var timedLocks: Int { diff.locks.filter { $0.timer != nil }.count }
+    /// Locks that need more than one hit to break.
+    private var armoredLocks: Int { diff.locks.filter { $0.hp > 1 }.count }
+
+    private var headerLine: String {
+        if level.tutorial { return "第一次循环 · 新手教学" }
+        return "第 \(String(format: "%02d", level.id)) 关 / 共 \(LevelGuide.playable.count) 关"
+    }
+
+    private var chapterLine: String {
+        if level.chapter == 0 { return "序章 · \(level.name)" }
+        let stat = LevelGuide.chapterProgress(level.chapter, app.profile ?? PlayerProfile(name: "时之旅人", email: ""))
+        return "第 \(level.chapter) 章 · \(level.chapterName) · \(stat.done)/\(stat.total)"
+    }
+
     var body: some View {
         ZStack {
             GameSkyBackground(level: level)
@@ -20,12 +36,14 @@ struct PreGameView: View {
                     }
                     Spacer()
                     VStack(spacing: 0) {
-                        Text(level.tutorial ? "第一次循环 · 新手教学" : "第 \(String(format: "%02d", level.id)) 关 / 共 15 关")
+                        Text(headerLine)
                             .font(.game(12, .heavy))
                             .foregroundStyle(.white.opacity(0.8))
-                        Text(level.chapter == 0 ? "序章 · 校准" : "第 \(level.chapter) 章 · \(level.chapterName)")
-                            .font(.game(19, .black))
+                        Text(chapterLine)
+                            .font(.game(18, .black))
                             .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .shadow(color: .black.opacity(0.35), radius: 2, y: 1.5)
                     }
                     Spacer()
@@ -46,7 +64,7 @@ struct PreGameView: View {
                                             .shadow(color: level.accentDeep.opacity(0.35), radius: 5, y: 4)
                                         VStack(spacing: -3) {
                                             Text(level.tutorial ? "教" : "第").font(.game(11, .heavy)).foregroundStyle(.white.opacity(0.85))
-                                            Text(level.tutorial ? "学" : "\(level.id)").font(.game(30, .black)).foregroundStyle(.white)
+                                            Text(level.tutorial ? "学" : "\(level.id)").font(.game(level.id > 99 ? 22 : 30, .black)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                                             Text(level.tutorial ? "习" : "关").font(.game(10, .black)).foregroundStyle(.white.opacity(0.85))
                                         }
                                     }
@@ -55,6 +73,8 @@ struct PreGameView: View {
                                         Text(level.name)
                                             .font(.game(28, .black))
                                             .foregroundStyle(Color.ink)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
                                         Text(level.blurb)
                                             .font(.game(12.2, .semibold))
                                             .foregroundStyle(Color(hex: 0x554D7E))
@@ -74,18 +94,7 @@ struct PreGameView: View {
                                         PregameTile(icon: "hourglass", label: "初始时砂", value: "\(diff.timeSand)", tint: Color(hex: 0x169CCB))
                                     }
                                 }
-                                if diff.crystalRequired > 0 {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "hourglass").font(.system(size: 10, weight: .black)).foregroundStyle(Color(hex: 0xD58A14))
-                                        Text("四连生成时间晶体 · 消除晶体收集，并补充 1 枚时砂 · 本关初始时砂 ×\(diff.timeSand)")
-                                            .font(.game(10.5, .heavy))
-                                            .foregroundStyle(Color(hex: 0x6C5C30))
-                                        Spacer(minLength: 0)
-                                    }
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 28)
-                                    .background(Capsule().fill(Color(hex: 0xFFF3D2)))
-                                }
+                                mechanicsCard
                                 // adaptive card
                                 VStack(alignment: .leading, spacing: 7) {
                                     HStack(spacing: 8) {
@@ -157,7 +166,9 @@ struct PreGameView: View {
                                     Text("通关奖励 +\(level.rewardCoins) 金币起 · 每颗星额外 +15")
                                         .font(.game(10.5, .heavy))
                                         .foregroundStyle(Color(hex: 0x7C5522))
-                                    Spacer()
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                    Spacer(minLength: 0)
                                     if let pr = app.profile?.progress[level.id], pr.wins > 0 {
                                         HStack(spacing: 1) {
                                             ForEach(1...3, id: \.self) { s in
@@ -204,6 +215,76 @@ struct PreGameView: View {
         .statusBarHidden(true)
     }
 
+    // MARK: - Level mechanics summary
+
+    private var mechanicsCard: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(hex: 0xFFB55C), Color(hex: 0xF07B2C)], startPoint: .top, endPoint: .bottom))
+                    Image(systemName: "scope")
+                        .font(.system(size: 11, weight: .black))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 24, height: 24)
+                Text("本关机制")
+                    .font(.game(13.5, .black))
+                    .foregroundStyle(Color.ink)
+                Spacer(minLength: 0)
+                if level.tutorial {
+                    Text("教学")
+                        .font(.game(9.5, .black))
+                        .foregroundStyle(Color(hex: 0x6B3A00))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(Color(hex: 0xFFE3A6)))
+                }
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                if level.tutorial {
+                    mechanismRow(icon: "hand.draw.fill", tint: Color(hex: 0x6B54E8), text: "跟嘀嗒完成第一次交换、倒带与破锁")
+                }
+                mechanismRow(icon: "sparkles", tint: Color(hex: 0xE054A6), text: "特殊棋子：四连火箭 · 2×2 螺旋桨 · L/T 出 TNT · 五连光球")
+                if timedLocks > 0 {
+                    mechanismRow(icon: "timer", tint: Color(hex: 0xE64E5E), text: "倒计时锁 ×\(timedLocks)：每走一步 -1，归零自毁并留下 2 道裂缝")
+                }
+                if armoredLocks > 0 {
+                    mechanismRow(icon: "shield.lefthalf.filled", tint: Color(hex: 0x7C55E8), text: "加固时间锁 ×\(armoredLocks)：需要多次震裂才会碎掉")
+                }
+                if diff.crystalRequired > 0 {
+                    mechanismRow(icon: "hourglass", tint: Color(hex: 0xD58A14), text: "时间晶体 ×\(diff.crystalRequired)：消除晶体完成收集，并补充 1 枚时砂")
+                } else {
+                    mechanismRow(icon: "hourglass", tint: Color(hex: 0x169CCB), text: "初始时砂 ×\(diff.timeSand)：倒带消耗 1 枚，特殊棋子会补充时砂（上限 9）")
+                }
+                if diff.locks.count > 0 && !level.tutorial && timedLocks == 0 && armoredLocks == 0 {
+                    mechanismRow(icon: "lock.fill", tint: Color(hex: 0x5B54D8), text: "时间锁 ×\(diff.locks.count)：消除相邻宝石震裂，全部清除才能过关")
+                }
+            }
+        }
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0xFFF8EA), Color(hex: 0xFFF1DA)], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color(hex: 0xFFE0AE), lineWidth: 1.2))
+        )
+    }
+
+    private func mechanismRow(icon: String, tint: Color, text: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: icon)
+                .font(.system(size: 10.5, weight: .black))
+                .foregroundStyle(tint)
+                .frame(width: 15, height: 16)
+            Text(text)
+                .font(.game(10.8, .heavy))
+                .foregroundStyle(Color(hex: 0x5D4C2E))
+                .lineSpacing(1.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private func fmt(_ n: Int) -> String {
         let f = NumberFormatter()
         f.numberStyle = .decimal
@@ -225,12 +306,14 @@ struct PregameTile: View {
                 .font(.game(16, .black))
                 .foregroundStyle(Color.ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.7)
             Text(label)
                 .font(.game(9.3, .heavy))
                 .foregroundStyle(Color.inkSoft)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
+        .padding(.horizontal, 2)
         .frame(maxWidth: .infinity)
         .frame(height: 66)
         .background(

@@ -49,7 +49,10 @@ struct RootView: View {
                     .padding(.horizontal, 24)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 74)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.92)).combined(with: .move(edge: .top)),
+                        removal: .opacity.combined(with: .move(edge: .top))
+                    ))
                     .zIndex(80)
                     .allowsHitTesting(false)
             }
@@ -161,16 +164,30 @@ struct SelfTestPanel: View {
                 .padding(.bottom, 6)
             } else {
                 VStack(spacing: 14) {
-                    ProgressView().tint(.white).scaleEffect(1.3)
+                    ZStack {
+                        Circle()
+                            .fill(Color(hex: 0x6C57E8).opacity(0.35))
+                            .frame(width: 74, height: 74)
+                        Circle()
+                            .stroke(LinearGradient(colors: [Color(hex: 0xFFD36E), Color(hex: 0xFF8FB8), Color(hex: 0x8FC7FF)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3)
+                            .frame(width: 74, height: 74)
+                        ProgressView().tint(.white).scaleEffect(1.25)
+                    }
                     Text("正在运行 iOS 引擎自检…")
                         .font(.game(16, .black))
                         .foregroundStyle(.white)
-                    Text("交换 · 倒带 · 裂缝冻结 · 工具 · 塌缩 · AURA")
+                    Text("交换 · 倒带 · 裂缝冻结 · 特殊棋子 · 组合技 · AURA")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.65))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                    Text("第 \(LevelGuide.finalPlayableID) 关 · \(LevelGuide.chapterCount) 章冒险已装载")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Color(hex: 0xFFD36E).opacity(0.9))
                 }
             }
         }
         .statusBarHidden(true)
+        .animation(.easeInOut(duration: 0.32), value: results?.count)
     }
 }

@@ -78,10 +78,11 @@ struct WinOverlay: View {
                             .padding(.vertical, 9)
                             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(hex: 0xF1ECFF)))
                         }
-                        HStack(spacing: 7) {
+                        HStack(spacing: 6) {
                             MiniStat(icon: "arrow.uturn.backward", title: "倒带", value: "\(engine.stats.rewinds)")
                             MiniStat(icon: "square.stack.3d.up.fill", title: "最高连锁", value: "×\(engine.stats.bestChain)")
                             MiniStat(icon: "snowflake", title: "冻结", value: "\(engine.stats.freezes)")
+                            MiniStat(icon: "sparkles", title: "特殊棋子", value: "\(engine.stats.specialsMade)", tint: Color(hex: 0xD2740A))
                         }
                         // rewards
                         HStack(spacing: 10) {
@@ -112,7 +113,7 @@ struct WinOverlay: View {
                                 .fill(LinearGradient(colors: [Color(hex: 0xFFF5D6), Color(hex: 0xFFE7B4)], startPoint: .top, endPoint: .bottom))
                                 .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(Color(hex: 0xFFD77C), lineWidth: 1.2))
                         )
-                        GoldButton(title: session.level.id == 0 ? "开始第一关" : (session.level.id >= 15 ? "回到冒险地图" : "继续冒险"), icon: "arrow.right.circle.fill", height: 54, fontSize: 20) {
+                        GoldButton(title: nextTitle, icon: nextIcon, height: 54, fontSize: 20) {
                             onNext()
                         }
                         HStack(spacing: 8) {
@@ -144,6 +145,24 @@ struct WinOverlay: View {
                 withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { rewardPop = true }
             }
         }
+    }
+
+    /// Dynamic next-step CTA: tutorial → first chapter level, last level of the
+    /// whole adventure → back to map, everything else → continue to next level.
+    private var nextLevel: LevelDefinition? {
+        if session.level.tutorial { return LevelGuide.playable.first }
+        return LevelGuide.nextLevel(after: session.level.id)
+    }
+
+    private var nextTitle: String {
+        if let next = nextLevel {
+            return session.level.tutorial ? "开始第一关" : "继续第 \(next.id) 关"
+        }
+        return "回到冒险地图"
+    }
+
+    private var nextIcon: String {
+        nextLevel == nil ? "map.fill" : "arrow.right.circle.fill"
     }
 
     private func winStar(index: Int, size: CGFloat, offset: CGFloat) -> some View {
@@ -182,12 +201,13 @@ struct MiniStat: View {
     let icon: String
     let title: String
     let value: String
+    var tint: Color = Color(hex: 0x6D58E8)
     var body: some View {
         VStack(spacing: 1) {
             HStack(spacing: 3) {
                 Image(systemName: icon)
                     .font(.system(size: 9, weight: .black))
-                    .foregroundStyle(Color(hex: 0x6D58E8))
+                    .foregroundStyle(tint)
                 Text(title)
                     .font(.game(9.5, .heavy))
                     .foregroundStyle(Color.inkSoft)
@@ -374,6 +394,24 @@ struct LoseOverlay: View {
                             SecondaryButton(title: "重新挑战", icon: "arrow.clockwise") { onRetry() }
                             SecondaryButton(title: "冒险地图", icon: "map.fill") { onHome() }
                         }
+                        HStack(alignment: .top, spacing: 7) {
+                            Image(systemName: "lightbulb.fill")
+                                .font(.system(size: 11, weight: .black))
+                                .foregroundStyle(Color(hex: 0xE0950F))
+                            Text(loseTip)
+                                .font(.game(10.5, .heavy))
+                                .foregroundStyle(Color(hex: 0x6A5A3A))
+                                .lineSpacing(1.8)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(Color(hex: 0xFFF6E2))
+                                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Color(hex: 0xFFE3B0), lineWidth: 1))
+                        )
                         Text("嘀嗒已记住本局表现，下一局会自动调得更适合你。")
                             .font(.game(10, .semibold))
                             .foregroundStyle(Color.inkSoft)
@@ -391,6 +429,13 @@ struct LoseOverlay: View {
             Haptics.error()
             withAnimation(.spring(response: 0.48, dampingFraction: 0.8)) { appear = true }
         }
+    }
+
+    private var loseTip: String {
+        if engine.canRewind {
+            return "还有时砂：倒带回到上一步，换一条时间线再试一次。"
+        }
+        return "下一局试试：四连造火箭、2×2 造螺旋桨、L/T 交叉造 TNT、五连造光球；相邻两枚特殊棋子互换还能触发组合技。"
     }
 
     private func checklistRow(title: String, ok: Bool) -> some View {

@@ -14,41 +14,86 @@ struct MapView: View {
             VStack(spacing: 4) {
                 mapHeader
                     .padding(.horizontal, 14)
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 8) {
-                        tutorialCard
-                        ForEach(1...3, id: \.self) { chapter in
-                            chapterHeader(chapter)
-                            ZStack {
-                                DashedTrail()
-                                    .frame(width: 30)
-                                    .padding(.vertical, 14)
-                                VStack(spacing: 2) {
-                                    ForEach(levels(in: chapter)) { level in
-                                        MapNodeRow(level: level,
-                                                   progress: profile.progress[level.id] ?? LevelProgress(),
-                                                   unlocked: level.id <= profile.unlockedMax,
-                                                   current: level.id == profile.nextLevelID,
-                                                   pulse: pulse) {
-                                            app.openPregame(level)
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 8) {
+                            tutorialCard
+                            ForEach(LevelGuide.chapterNumbers, id: \.self) { chapter in
+                                chapterHeader(chapter)
+                                    .id("chapter-\(chapter)")
+                                ZStack {
+                                    DashedTrail()
+                                        .frame(width: 30)
+                                        .padding(.vertical, 14)
+                                    VStack(spacing: 2) {
+                                        ForEach(levels(in: chapter)) { level in
+                                            MapNodeRow(level: level,
+                                                       progress: profile.progress[level.id] ?? LevelProgress(),
+                                                       unlocked: LevelGuide.isUnlocked(level, profile),
+                                                       current: level.id == currentLevel.id,
+                                                       pulse: pulse) {
+                                                app.openPregame(level)
+                                            }
+                                            .frame(height: 122)
+                                            .id("level-\(level.id)")
                                         }
-                                        .frame(height: 122)
                                     }
                                 }
                             }
+                            mapFooter
+                            Spacer(minLength: 96)
                         }
-                        Spacer(minLength: 96)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 4)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.top, 4)
+                    .onAppear {
+                        pulse = true
+                        let first = LevelGuide.chapterNumbers.first
+                        let target = currentLevel.chapter
+                        if first != target {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                                withAnimation(.easeInOut(duration: 0.45)) {
+                                    proxy.scrollTo("chapter-\(target)", anchor: .top)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        .onAppear { pulse = true }
     }
 
+    private var currentLevel: LevelDefinition { LevelGuide.recommended(for: profile) }
+
     private func levels(in chapter: Int) -> [LevelDefinition] {
-        Levels.all.filter { $0.chapter == chapter }
+        LevelGuide.levels(in: chapter)
+    }
+
+    private var mapFooter: some View {
+        let allDone = LevelGuide.allCompleted(profile)
+        return HStack(spacing: 8) {
+            ClockMascot(size: 44, mood: .happy)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(allDone ? "时间线已全部稳定" : "旅程仍在继续")
+                    .font(.game(13.5, .black))
+                    .foregroundStyle(Color.ink)
+                Text("\(LevelGuide.playable.count) 关 · \(LevelGuide.chapterCount) 章 · 已收集 \(profile.totalStars)/\(LevelGuide.totalPossibleStars) 星")
+                    .font(.game(10.3, .heavy))
+                    .foregroundStyle(Color.inkSoft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 60)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0xFFFDF5), Color(hex: 0xFFF0C9)], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(LinearGradient(colors: [.white, Color(hex: 0xFFD77A)], startPoint: .top, endPoint: .bottom), lineWidth: 1.6))
+                .shadow(color: Color(hex: 0x0E2A73).opacity(0.18), radius: 8, y: 5)
+        )
+        .padding(.top, 8)
     }
 
     private var mapHeader: some View {
@@ -76,7 +121,7 @@ struct MapView: View {
     private var tutorialCard: some View {
         Button(action: {
             Haptics.tap()
-            if let lv = Levels.all.first { app.openPregame(lv) }
+            if let lv = LevelGuide.tutorialLevel { app.openPregame(lv) }
         }) {
             HStack(spacing: 10) {
                 ClockMascot(size: 48, mood: .happy)
@@ -91,7 +136,7 @@ struct MapView: View {
                                 .foregroundStyle(Color.emerald)
                         }
                     }
-                    Text("跟嘀嗒学：交换消除 → 倒带 → 裂缝冻结 → 破锁")
+                    Text("跟嘀嗒学：交换消除 → 倒带 → 裂缝冻结 → 特殊棋子")
                         .font(.game(10.3, .heavy))
                         .foregroundStyle(Color.inkSoft)
                         .lineLimit(1)
@@ -120,24 +165,68 @@ struct MapView: View {
     }
 
     private func chapterHeader(_ chapter: Int) -> some View {
-        let name = Levels.all.first { $0.chapter == chapter }?.chapterName ?? ""
+        let name = LevelGuide.chapterName(chapter)
         let accent = Levels.all.first { $0.chapter == chapter }?.accentDeep ?? Color(hex: 0x3B2FB0)
-        return HStack(spacing: 8) {
-            ZStack {
-                Capsule()
-                    .fill(LinearGradient(colors: [accent.opacity(0.92), accent], startPoint: .top, endPoint: .bottom))
-                    .overlay(Capsule().stroke(.white.opacity(0.55), lineWidth: 1.2))
-                Text("第 \(chapter) 章 · \(name)")
-                    .font(.game(15, .black))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
+        let stat = LevelGuide.chapterProgress(chapter, profile)
+        let ratio: CGFloat = stat.total > 0 ? CGFloat(stat.done) / CGFloat(stat.total) : 0
+        let done = stat.total > 0 && stat.done >= stat.total
+        return VStack(spacing: 5) {
+            HStack(spacing: 7) {
+                HStack(spacing: 5) {
+                    if done {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 12, weight: .black))
+                            .foregroundStyle(Color(hex: 0xFFE36E))
+                    }
+                    Text("第 \(chapter) 章 · \(name)")
+                        .font(.game(15, .black))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                        .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(
+                    Capsule()
+                        .fill(LinearGradient(colors: [accent.opacity(0.92), accent], startPoint: .top, endPoint: .bottom))
+                        .overlay(Capsule().stroke(.white.opacity(0.55), lineWidth: 1.2))
+                )
+                Spacer(minLength: 4)
+                HStack(spacing: 4) {
+                    Image(systemName: "flag.checkered")
+                        .font(.system(size: 9, weight: .black))
+                        .foregroundStyle(accent)
+                    Text("\(stat.done)/\(stat.total) 关")
+                        .font(.game(11, .black))
+                        .foregroundStyle(accent)
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 8.5, weight: .black))
+                        .foregroundStyle(Color(hex: 0xF5A400))
+                    Text("\(stat.stars)")
+                        .font(.game(10.5, .black))
+                        .foregroundStyle(Color(hex: 0x8A5A00))
+                }
+                .padding(.horizontal, 9)
+                .frame(height: 27)
+                .background(
+                    Capsule()
+                        .fill(.white.opacity(0.95))
+                        .overlay(Capsule().stroke(.white, lineWidth: 1))
+                        .shadow(color: .black.opacity(0.15), radius: 3, y: 2)
+                )
             }
-            .frame(height: 34)
-            .padding(.horizontal, 4)
-            Rectangle()
-                .fill(.white.opacity(0.6))
-                .frame(height: 1.5)
-                .clipShape(Capsule())
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.32))
+                    Capsule()
+                        .fill(LinearGradient(colors: [Color(hex: 0xFFE85A), Color(hex: 0xFFB02E)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(6, g.size.width * ratio))
+                        .animation(.spring(response: 0.5, dampingFraction: 0.82), value: stat.done)
+                }
+            }
+            .frame(height: 5)
+            .padding(.horizontal, 6)
         }
         .padding(.top, 12)
         .padding(.bottom, 2)
@@ -223,6 +312,7 @@ struct MapNodeRow: View {
                         .font(.game(12.5, .black))
                         .foregroundStyle(unlocked ? Color.ink : Color(hex: 0x66628A))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .padding(.horizontal, 10)
                         .frame(height: 24)
                         .background(Capsule().fill(.white.opacity(0.95)).overlay(Capsule().stroke(Color(hex: 0xFFE199).opacity(unlocked ? 0.9 : 0.3), lineWidth: 1.2)).shadow(color: .black.opacity(0.18), radius: 3, y: 2))
@@ -269,7 +359,7 @@ struct ProfileView: View {
     @State private var confirmLogout = false
 
     private var profile: PlayerProfile { app.profile ?? PlayerProfile(name: "时之旅人", email: "") }
-    private var nextLevel: LevelDefinition { Levels.all[min(15, profile.nextLevelID)] }
+    private var nextLevel: LevelDefinition { LevelGuide.recommended(for: profile) }
     private var diff: DifficultyProfile { AdaptiveDifficulty.adjusted(nextLevel, state: profile.adaptive, enabled: profile.settings.adaptiveOn) }
 
     var body: some View {
@@ -319,9 +409,11 @@ struct ProfileView: View {
                         .font(.game(11, .heavy))
                         .foregroundStyle(.white.opacity(0.86))
                 }
-                Text("时砂王庭 · 第 \(max(1, nextLevel.chapter)) 章旅人")
+                Text(nextLevel.tutorial ? "时砂王庭 · 序章 · 校准" : "时砂王庭 · 第 \(nextLevel.chapter) 章旅人 · 第 \(nextLevel.id) 关")
                     .font(.game(11.5, .heavy))
                     .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
             CoinBadge(amount: profile.coins)
@@ -329,13 +421,13 @@ struct ProfileView: View {
     }
 
     private var statsRow: some View {
-        let completed = profile.progress.values.filter { $0.wins > 0 }.count
+        let completed = LevelGuide.completedCount(profile)
         let attempts = profile.progress.values.reduce(0) { $0 + $1.attempts }
         let wins = profile.progress.values.reduce(0) { $0 + $1.wins }
         let rate = attempts > 0 ? Int(Double(wins) / Double(attempts) * 100) : 0
         return HStack(spacing: 8) {
-            ProfileStat(icon: "star.fill", value: "\(profile.totalStars)", label: "收集星星", tint: Color(hex: 0xF1A012))
-            ProfileStat(icon: "flag.checkered", value: "\(completed)/15", label: "通关数", tint: Color(hex: 0x19B884))
+            ProfileStat(icon: "star.fill", value: "\(profile.totalStars)/\(LevelGuide.totalPossibleStars)", label: "收集星星", tint: Color(hex: 0xF1A012))
+            ProfileStat(icon: "flag.checkered", value: "\(completed)/\(LevelGuide.playable.count)", label: "通关数", tint: Color(hex: 0x19B884))
             ProfileStat(icon: "chart.line.uptrend.xyaxis", value: "\(rate)%", label: "通关率", tint: Color(hex: 0x6C57E8))
         }
     }
@@ -369,6 +461,10 @@ struct ProfileView: View {
                     Text("下一关：\(diff.label)")
                         .font(.game(14.5, .black))
                         .foregroundStyle(Color(hex: 0x3E2F99))
+                    Text("第 \(nextLevel.id) 关")
+                        .font(.game(10.5, .heavy))
+                        .foregroundStyle(Color(hex: 0x6B5EBA))
+                        .lineLimit(1)
                     Spacer()
                     Text("把握度 \(Int(diff.mastery * 100))%")
                         .font(.game(10.5, .heavy))
@@ -447,7 +543,7 @@ struct ProfileView: View {
                     app.showSettings = true
                 }
                 Divider().overlay(Color(hex: 0xECE5FA)).padding(.horizontal, 10)
-                SettingsLinkRow(icon: "book.closed.fill", title: "玩法 & 道具说明", subtitle: "倒带、裂缝、时间锁和连招", tint: Color(hex: 0x18A88E)) {
+                SettingsLinkRow(icon: "book.closed.fill", title: "玩法 & 道具说明", subtitle: "倒带、四种特殊棋子与组合技", tint: Color(hex: 0x18A88E)) {
                     app.showHelp = true
                 }
                 Divider().overlay(Color(hex: 0xECE5FA)).padding(.horizontal, 10)
@@ -472,6 +568,9 @@ struct ProfileStat: View {
             Text(value)
                 .font(.game(20, .black))
                 .foregroundStyle(Color.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.62)
+                .padding(.horizontal, 4)
             Text(label)
                 .font(.game(10, .heavy))
                 .foregroundStyle(Color.inkSoft)
@@ -556,7 +655,12 @@ struct SettingsView: View {
                     VStack(spacing: 12) {
                         FrostedCard(padding: 12, radius: 26) {
                             VStack(spacing: 2) {
-                                ToggleRow(icon: "speaker.wave.2.fill", title: "音效", subtitle: "消除、倒带、冻结与结算的合成音效", tint: Color(hex: 0x6C57E8), isOn: Binding(
+                                ToggleRow(icon: "music.note", title: "音乐", subtitle: "原创合成配乐 · 大厅与对局自动切换", tint: Color(hex: 0xD84F9A), isOn: Binding(
+                                    get: { app.musicEnabled },
+                                    set: { v in app.setMusicEnabled(v); if v { Haptics.tap() } }
+                                ))
+                                Divider().overlay(Color(hex: 0xEEE7FA)).padding(.horizontal, 8)
+                                ToggleRow(icon: "speaker.wave.2.fill", title: "音效", subtitle: "消除、特殊棋子、倒带、冻结与结算的合成音效", tint: Color(hex: 0x6C57E8), isOn: Binding(
                                     get: { app.profile?.settings.soundOn ?? true },
                                     set: { v in app.updateSetting(sound: v); if v { Haptics.tap() } }
                                 ))
@@ -614,10 +718,10 @@ struct SettingsView: View {
                                 Text("关于《倒带三消》")
                                     .font(.game(15, .black))
                                     .foregroundStyle(Color.ink)
-                                Text("版本 2.0.0 · 原生 iOS 重制版")
+                                Text("版本 2.0.0 · 原生 iOS 重制版 · \(LevelGuide.playable.count) 关 / \(LevelGuide.chapterCount) 章")
                                     .font(.game(11.5, .heavy))
                                     .foregroundStyle(Color(hex: 0x5D4CC6))
-                                Text("玩法原创：时间倒带、裂缝冻结、时间锁、时间晶体与 L/T 时间塌缩。画面宝石、宫殿、时钟精灵均为程序化原创绘制，音效为实时合成，不含第三方美术素材。本作与 Royal Match 官方无关，仅以同类高品质休闲体验为设计目标。")
+                                Text("玩法原创：时间倒带、裂缝冻结、时间锁、时间晶体、四种特殊棋子（火箭、TNT、螺旋桨、光球）与两两组合技。画面宝石、宫殿、时钟精灵均为程序化原创绘制，音效为实时合成，不含第三方美术素材。本作与 Royal Match 官方无关，仅以同类高品质休闲体验为设计目标。")
                                     .font(.game(11, .semibold))
                                     .foregroundStyle(Color(hex: 0x574E80))
                                     .lineSpacing(2.5)
@@ -682,15 +786,20 @@ struct HelpView: View {
     @Environment(\.dismiss) private var dismiss
     private let entries: [(String, String, String, Color)] = [
         ("hand.draw.fill", "交换与消除", "拖动或点击两颗相邻宝石交换。横向或纵向三颗同色即可消除；连锁会提高倍率。", Color(hex: 0x6C57E8)),
-        ("arrow.uturn.backward.circle.fill", "倒带 · 分支", "花 1 枚时砂回到上一步：棋盘、分数、步数一起回退。倒带不是免费撤销——它是资源，也是改写时间线的机会。", Color(hex: 0xE38B12)),
+        ("arrow.uturn.backward.circle.fill", "倒带 · 分支", "花 1 枚时砂回到上一步：棋盘（包括特殊棋子）、分数、步数一起回退。倒带不是免费撤销——它是资源，也是改写时间线的机会。", Color(hex: 0xE38B12)),
         ("bolt.fill", "连续倒带 · 时间裂缝", "连续倒带会在棋盘上叠加裂缝：第 1 次 1 道、第 2 次 2 道、第 3 次 3 道。走出一手有效交换后连倒计数重置；裂缝不会自己消失。", Color(hex: 0xE054A6)),
-        ("snowflake", "裂缝 · 时间冻结", "消除带裂缝的宝石，时间立即冻结 3 秒。倒计时内可以自由交换、不消耗步数、不进入历史快照；抓紧时间制造连锁。", Color(hex: 0x189FDD)),
-        ("hourglass", "四连 · 时间晶体", "四连或更长会留下带金色沙漏徽章的时间晶体。消除晶体，收集目标晶体并补充 1 枚时砂（上限 9）。", Color(hex: 0xD58A14)),
+        ("snowflake", "裂缝 · 时间冻结", "消除带裂缝的宝石，时间立即冻结 3 秒。倒计时内可以自由交换、不消耗步数、不进入历史快照；冻结期间手动触发的特殊棋子也不扣步。抓紧时间制造连锁。", Color(hex: 0x189FDD)),
         ("lock.fill", "时间锁", "锁住的宝石不能交换、不参与消除，还会把连线截断。消除它上下左右相邻的宝石会震裂锁；1–2 层后锁碎掉并 +80 分。分数达标还不够，必须清除全部时间锁。", Color(hex: 0x5B54D8)),
-        ("timer", "倒计时锁", "从第 4 关起出现红色倒计时锁。每走一步，数字减 1；归零时锁自行崩解并留下 2 道裂缝。可以等它归零，也可以主动震碎它。", Color(hex: 0xE64E5E)),
-        ("square.grid.3x3.fill", "L / T 交叉 · 时间塌缩", "同一次消除同时形成横连与竖连，会触发时间塌缩：以交叉点为中心清除周围 3×3 并 +120 分。这是破锁和冲分的关键。", Color(hex: 0x8A55E8)),
+        ("timer", "倒计时锁", "红色倒计时锁每走一步数字减 1；归零时锁自行崩解并留下 2 道裂缝。可以等它归零，也可以主动震碎它。开局前留意「本关机制」里的提示。", Color(hex: 0xE64E5E)),
+        ("hourglass", "时间晶体 · 时砂补给", "有的关卡要求收集时间晶体，数量见开局目标与顶部 HUD 的晶体计数。每生成 1 枚特殊棋子（四连、2×2、L/T 交叉、五连）都会补充 1 枚时砂，上限 9；倒带需要消耗时砂。", Color(hex: 0xD58A14)),
+        ("sparkles", "特殊棋子 · 生成", "凑出更大的形状：四连 → 火箭，2×2 → 螺旋桨，L/T 交叉 → TNT，五连 → 光球。特殊棋子保留颜色，仍可参与同色三消；再点一次即可引爆（消耗 1 步）。", Color(hex: 0xE8457A)),
+        ("arrow.right.circle.fill", "火箭 · 清除整行 / 整列", "横向四连生成横向火箭，竖向四连生成竖向火箭；引爆时清除整个横行或纵列，箭头朝向就是发射方向。", Color(hex: 0xE8457A)),
+        ("flame.fill", "TNT · 5×5 爆破", "同色的 L 形或 T 形交叉生成 TNT；在自身位置引爆，清除周围 5×5 范围，被其他特效波及也会连锁引爆。", Color(hex: 0xE08A12)),
+        ("wind", "螺旋桨 · 定向 3×3", "同色 2×2 方块生成螺旋桨；飞向棋盘上的一个目标，清除目标周围 3×3，优先选择时间锁附近的目标。", Color(hex: 0x1C9FE0)),
+        ("sun.max.fill", "光球 · 全色汲取", "五连或更长直线生成光球。引爆时清除盘面上数量最多的普通颜色；与普通宝石交换则清除该颜色的所有普通宝石。", Color(hex: 0x8A5CF0)),
+        ("link", "两两组合 · 组合技", "把两枚相邻的特殊棋子互换即可触发组合技：火箭+火箭 十字爆破、TNT+TNT 双重震爆、火箭+TNT 轨道轰炸、螺旋桨+螺旋桨 双旋风暴、螺旋桨+火箭 搭载火箭·十字风暴、螺旋桨+TNT 搭载 TNT·轰炸风暴、光球+特殊棋子 光能共鸣、光球+光球 时空奇点、光球+普通宝石 光能汲取。正常消耗 1 步，冻结期间不扣步。", Color(hex: 0x5B35C8)),
         ("shuffle", "道具：洗牌 / 清列 / 清行", "每关各 1 次。洗牌：重排所有未锁宝石，不耗步数。清列 / 清行：点道具，再点棋盘任意一格，清除它所在的整列 / 整行，消耗 1 步并震裂线上的锁。再次点道具可取消。", Color(hex: 0x159C85)),
-        ("sparkles", "智能节奏 AURA", "端侧原生自适应难度：根据最近战绩动态调整目标分（±14%）、步数（±3）、倒计时锁（±2 秒），大师档最多强化一把锁的耐久；两连败会主动松绑，三连胜会小幅加码。所有计算仅在设备上进行，可在设置中关闭。", Color(hex: 0x4468D8))
+        ("chart.line.uptrend.xyaxis", "智能节奏 AURA", "端侧原生自适应难度：根据最近战绩动态调整目标分（±14%）、步数（±3）、倒计时锁（±2 秒），大师档最多强化一把锁的耐久；两连败会主动松绑，三连胜会小幅加码。所有计算仅在设备上进行，可在设置中关闭。", Color(hex: 0x4468D8))
     ]
 
     var body: some View {
@@ -718,6 +827,7 @@ struct HelpView: View {
                 .padding(.bottom, 10)
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 8) {
+                        specialGuideCard
                         ForEach(Array(entries.enumerated()), id: \.offset) { idx, entry in
                             HStack(alignment: .top, spacing: 10) {
                                 ZStack {
@@ -765,5 +875,66 @@ struct HelpView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Special pieces quick reference
+
+    private var specialGuideCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(hex: 0xFFB55C), Color(hex: 0xF07B2C)], startPoint: .top, endPoint: .bottom))
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .black))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 24, height: 24)
+                Text("四种特殊棋子")
+                    .font(.game(15, .black))
+                    .foregroundStyle(Color.ink)
+                Spacer(minLength: 4)
+                Text("特殊棋子可参与同色三消")
+                    .font(.game(9.3, .heavy))
+                    .foregroundStyle(Color(hex: 0x8A6A32))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(SpecialGuide.items) { item in
+                    VStack(spacing: 4) {
+                        SpecialBadge(item: item, size: 40)
+                        Text(item.name)
+                            .font(.game(12, .black))
+                            .foregroundStyle(Color.ink)
+                        Text(item.rule)
+                            .font(.game(9.2, .heavy))
+                            .foregroundStyle(item.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 2)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .fill(item.color.opacity(0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(item.color.opacity(0.22), lineWidth: 1))
+                    )
+                }
+            }
+            Text(SpecialGuide.useTip)
+                .font(.game(10.3, .heavy))
+                .foregroundStyle(Color(hex: 0x6A5A3A))
+                .lineSpacing(1.8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0xFFF9EC), Color(hex: 0xFFF0D6)], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xFFE0AE), lineWidth: 1.3))
+                .shadow(color: Color(hex: 0x1B2260).opacity(0.12), radius: 7, y: 4)
+        )
     }
 }

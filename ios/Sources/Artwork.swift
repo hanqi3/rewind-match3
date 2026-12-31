@@ -318,3 +318,203 @@ struct PalaceScene: View {
         .aspectRatio(360.0 / 260.0, contentMode: .fit)
     }
 }
+
+// MARK: - Special piece guide (shared copy for Help / Pause / Overlays)
+
+struct SpecialGuideItem: Identifiable {
+    let id: String
+    let name: String
+    let icon: String
+    let color: Color
+    let rule: String
+    let effect: String
+}
+
+struct SpecialCombo: Identifiable {
+    let id: String
+    let name: String
+    let recipe: String
+    let effect: String
+}
+
+enum SpecialGuide {
+    static let items: [SpecialGuideItem] = [
+        SpecialGuideItem(id: "rocket", name: "火箭", icon: "arrow.right.circle.fill", color: Color(hex: 0xE8457A),
+                         rule: "四连", effect: "横向火箭清除整行、竖向火箭清除整列，箭头朝向就是发射方向。"),
+        SpecialGuideItem(id: "tnt", name: "TNT", icon: "flame.fill", color: Color(hex: 0xE08A12),
+                         rule: "L / T 交叉", effect: "在自身位置引爆，清除周围 5×5 范围；被其他特效波及也会连锁引爆。"),
+        SpecialGuideItem(id: "propeller", name: "螺旋桨", icon: "wind", color: Color(hex: 0x1C9FE0),
+                         rule: "2×2 方块", effect: "飞向一个目标并清除目标周围 3×3，优先选择时间锁附近的目标。"),
+        SpecialGuideItem(id: "light", name: "光球", icon: "sun.max.fill", color: Color(hex: 0x8A5CF0),
+                         rule: "五连", effect: "引爆时清除盘面上数量最多的普通颜色；与普通宝石交换则清除该颜色。")
+    ]
+
+    static let combos: [SpecialCombo] = [
+        SpecialCombo(id: "c1", name: "十字爆破", recipe: "火箭 + 火箭", effect: "同时清除整行与整列，形成贯穿棋盘的大十字。"),
+        SpecialCombo(id: "c2", name: "轨道轰炸", recipe: "火箭 + TNT", effect: "整行 / 整列光束与 5×5 范围爆破叠加。"),
+        SpecialCombo(id: "c3", name: "双重震爆", recipe: "TNT + TNT", effect: "连续触发两轮 5×5 大范围爆破。"),
+        SpecialCombo(id: "c4", name: "双旋风暴", recipe: "螺旋桨 + 螺旋桨", effect: "两枚旋翼各飞向一个目标，分别清除一次 3×3。"),
+        SpecialCombo(id: "c5", name: "搭载火箭 · 十字风暴", recipe: "螺旋桨 + 火箭", effect: "螺旋桨携带火箭飞向目标，在目标位置引爆十字光束。"),
+        SpecialCombo(id: "c6", name: "搭载 TNT · 轰炸风暴", recipe: "螺旋桨 + TNT", effect: "螺旋桨携带 TNT 飞向目标，在目标位置引爆 5×5。"),
+        SpecialCombo(id: "c7", name: "光能共鸣", recipe: "光球 + 火箭 / TNT / 螺旋桨", effect: "把盘面上数量最多的同色普通宝石变成对应特殊棋子，再一起连锁引爆。"),
+        SpecialCombo(id: "c8", name: "时空奇点", recipe: "光球 + 光球", effect: "清除全盘所有未锁宝石；时间锁仍按直击 / 邻接规则受损。"),
+        SpecialCombo(id: "c9", name: "光能汲取", recipe: "光球 + 普通宝石", effect: "清除盘面上所有与该普通宝石同色的普通宝石。")
+    ]
+
+    static let spawnTip = "四连 → 火箭 · 2×2 → 螺旋桨 · L/T 交叉 → TNT · 五连 → 光球"
+    static let useTip = "生成时补充 1 枚时砂（上限 9）；再点一次特殊棋子可引爆；把两枚相邻特殊棋子互换即可触发组合技。"
+}
+
+// MARK: - Special piece badge
+
+struct SpecialBadge: View {
+    let item: SpecialGuideItem
+    var size: CGFloat = 38
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                .fill(LinearGradient(colors: [item.color.opacity(0.95), item.color.opacity(0.62)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).stroke(LinearGradient(colors: [.white.opacity(0.9), item.color.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1.4))
+                .overlay(
+                    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                        .fill(LinearGradient(colors: [.white.opacity(0.34), .clear], startPoint: .top, endPoint: .center))
+                        .padding(1.5)
+                )
+                .shadow(color: item.color.opacity(0.4), radius: 4, y: 2)
+            Image(systemName: item.icon)
+                .font(.system(size: size * 0.46, weight: .black))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.25), radius: 0, y: 1)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Special piece & combo panel (used from the in-game pause overlay)
+
+struct SpecialGuidePanel: View {
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x0E0C3A).opacity(0.78).ignoresSafeArea()
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle().fill(LinearGradient(colors: [Color(hex: 0xFFE982), Color(hex: 0xFFB62E)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 14, weight: .black))
+                            .foregroundStyle(Color(hex: 0x6B3400))
+                    }
+                    .frame(width: 34, height: 34)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("特殊棋子 & 连招")
+                            .font(.game(20, .black))
+                            .foregroundStyle(.white)
+                        Text(SpecialGuide.useTip)
+                            .font(.game(9.7, .heavy))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    RoundIconButton(icon: "xmark", size: 36, bg: [Color(hex: 0xFFD7A2), Color(hex: 0xFFB16B)], depth: Color(hex: 0xB76118), tint: Color(hex: 0x6B2A00)) { onClose() }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 8) {
+                        VStack(spacing: 7) {
+                            ForEach(SpecialGuide.items) { item in
+                                HStack(alignment: .top, spacing: 9) {
+                                    SpecialBadge(item: item, size: 36)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 5) {
+                                            Text(item.name)
+                                                .font(.game(14.5, .black))
+                                                .foregroundStyle(Color.ink)
+                                            Text(item.rule)
+                                                .font(.game(9.3, .black))
+                                                .foregroundStyle(item.color)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Capsule().fill(item.color.opacity(0.12)))
+                                        }
+                                        Text(item.effect)
+                                            .font(.game(10.8, .semibold))
+                                            .foregroundStyle(Color(hex: 0x4D4577))
+                                            .lineSpacing(1.8)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                        .fill(LinearGradient(colors: [.white, Color(hex: 0xFFF8EE)], startPoint: .top, endPoint: .bottom))
+                                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(item.color.opacity(0.2), lineWidth: 1))
+                                )
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "link")
+                                    .font(.system(size: 11, weight: .black))
+                                    .foregroundStyle(Color(hex: 0xD2740A))
+                                Text("两两组合 · 相邻互换触发（消耗 1 步）")
+                                    .font(.game(12.5, .black))
+                                    .foregroundStyle(Color.ink)
+                            }
+                            ForEach(SpecialGuide.combos) { combo in
+                                HStack(alignment: .top, spacing: 7) {
+                                    Text(combo.name)
+                                        .font(.game(11, .black))
+                                        .foregroundStyle(Color(hex: 0x5B35C9))
+                                        .frame(width: 104, alignment: .leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(combo.recipe)
+                                            .font(.game(9.5, .black))
+                                            .foregroundStyle(Color(hex: 0xC1680A))
+                                        Text(combo.effect)
+                                            .font(.game(10.2, .semibold))
+                                            .foregroundStyle(Color(hex: 0x4D4577))
+                                            .lineSpacing(1.6)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0xF7F2FF)))
+                            }
+                        }
+                        .padding(11)
+                        .background(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(LinearGradient(colors: [.white, Color(hex: 0xFFF8EE)], startPoint: .top, endPoint: .bottom))
+                                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color(hex: 0xFFE5B5), lineWidth: 1.2))
+                        )
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                }
+                GoldButton(title: "知道了", icon: "checkmark.circle.fill", height: 46, fontSize: 17) { onClose() }
+                    .padding(.horizontal, 26)
+                    .padding(.bottom, 10)
+            }
+            .frame(maxWidth: 390)
+            .frame(maxHeight: 640)
+            .background(
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(hex: 0xFFFDF7), Color(hex: 0xFFF1DA)], startPoint: .top, endPoint: .bottom))
+                    .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(LinearGradient(colors: [.white, Color(hex: 0xFFD76A)], startPoint: .top, endPoint: .bottom), lineWidth: 2.2))
+                    .shadow(color: .black.opacity(0.4), radius: 22, y: 12)
+            )
+            .padding(.horizontal, 14)
+        }
+    }
+}

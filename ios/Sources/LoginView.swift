@@ -104,7 +104,14 @@ struct LoginView: View {
                         .foregroundStyle(.white.opacity(0.9))
                         .kerning(2.5)
                         .padding(.top, 2)
-                    Spacer(minLength: 22)
+                    HStack(spacing: 5) {
+                        featureChip(icon: "arrow.uturn.backward", text: "倒带改写", tint: Color(hex: 0xFFE36E))
+                        featureChip(icon: "sparkles", text: "特殊棋子连招", tint: Color(hex: 0xFF9ED2))
+                        featureChip(icon: "map.fill", text: "\(LevelGuide.playable.count) 关 · \(LevelGuide.chapterCount) 章", tint: Color(hex: 0x8EF2FF))
+                    }
+                    .padding(.top, 10)
+                    .padding(.horizontal, 14)
+                    Spacer(minLength: 20)
                     FrostedCard(padding: 18, radius: 30) {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .center, spacing: 9) {
@@ -166,7 +173,7 @@ struct LoginView: View {
                     .opacity(appear ? 1 : 0)
                     .offset(y: appear ? 0 : 26)
                     Spacer(minLength: 18)
-                    Text("单机离线版 · 登录为本机档案，不连接服务器")
+                    Text("单机离线版 · \(LevelGuide.playable.count) 关 \(LevelGuide.chapterCount) 章冒险 · 登录即创建本机档案")
                         .font(.game(10.5, .semibold))
                         .foregroundStyle(.white.opacity(0.62))
                         .padding(.bottom, 12)
@@ -176,7 +183,7 @@ struct LoginView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
-            appear = true
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) { appear = true }
             float = true
         }
         .onTapGesture { focusedField = nil }
@@ -187,6 +194,26 @@ struct LoginView: View {
         guard emailOK else { Haptics.error(); return }
         focusedField = nil
         app.login(name: name, email: email)
+    }
+
+    private func featureChip(icon: String, text: String, tint: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 8.5, weight: .black))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.game(9.5, .heavy))
+                .foregroundStyle(.white.opacity(0.96))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 25)
+        .background(
+            Capsule()
+                .fill(Color(hex: 0x1B1B6A).opacity(0.6))
+                .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 1))
+        )
     }
 }
 

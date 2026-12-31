@@ -28,12 +28,19 @@ struct GameSkyBackground: View {
                 .ignoresSafeArea()
         }
     }
+    /// Chapter palettes cycle so any number of chapters gets a distinct sky tint.
+    private static let palettes: [[Color]] = [
+        [Color(hex: 0x15A8E8), Color(hex: 0x9EF6D2), Color(hex: 0x59D9A8)],
+        [Color(hex: 0x7646DC), Color(hex: 0xFF9E7A), Color(hex: 0xFFA8C9)],
+        [Color(hex: 0x272080), Color(hex: 0x7C55FF), Color(hex: 0xFF93CF)],
+        [Color(hex: 0xFFA23D), Color(hex: 0xFFD86E), Color(hex: 0xFF6E9E)],
+        [Color(hex: 0x0D4F9E), Color(hex: 0x36B7FF), Color(hex: 0xA97BFF)]
+    ]
+
     private var tintColors: [Color] {
-        switch level.chapter {
-        case 1: return [Color(hex: 0x15A8E8).opacity(0.16), Color(hex: 0x9EF6D2).opacity(0.12), Color(hex: 0x59D9A8).opacity(0.20)]
-        case 2: return [Color(hex: 0x7646DC).opacity(0.20), Color(hex: 0xFF9E7A).opacity(0.16), Color(hex: 0xFFA8C9).opacity(0.20)]
-        default: return [Color(hex: 0x272080).opacity(0.25), Color(hex: 0x7C55FF).opacity(0.18), Color(hex: 0xFF93CF).opacity(0.22)]
-        }
+        let idx = max(0, (level.chapter - 1) % GameSkyBackground.palettes.count)
+        let p = GameSkyBackground.palettes[idx]
+        return [p[0].opacity(0.16), p[1].opacity(0.13), p[2].opacity(0.20)]
     }
 }
 
@@ -686,6 +693,7 @@ struct RewindOverlay: View {
 }
 
 struct PauseOverlay: View {
+    @EnvironmentObject private var app: AppModel
     @ObservedObject var engine: GameEngine
     let soundOn: Bool
     let hapticsOn: Bool
@@ -694,6 +702,7 @@ struct PauseOverlay: View {
     let onHome: () -> Void
     let onSound: () -> Void
     let onHaptics: () -> Void
+    @State private var showGuide = false
 
     var body: some View {
         ZStack {
@@ -707,18 +716,38 @@ struct PauseOverlay: View {
                     .font(.game(13, .heavy))
                     .foregroundStyle(Color.inkSoft)
                 GoldButton(title: "继续冒险", icon: "play.fill", height: 52, fontSize: 19) { onResume() }
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    TogglePill(icon: "music.note", title: "音乐", on: app.musicEnabled, action: { app.setMusicEnabled(!app.musicEnabled) })
                     TogglePill(icon: "speaker.wave.2.fill", title: "音效", on: soundOn, action: onSound)
-                    TogglePill(icon: "iphone.radiowaves.left.and.right", title: "触感", on: hapticsOn, action: onHaptics)
+                    TogglePill(icon: "waveform", title: "触感", on: hapticsOn, action: onHaptics)
                 }
+                Button(action: {
+                    Haptics.tap()
+                    withAnimation(.easeInOut(duration: 0.18)) { showGuide = true }
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles").font(.system(size: 11, weight: .black))
+                        Text("特殊棋子 & 连招图鉴").font(.game(12.5, .black))
+                        Spacer(minLength: 2)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .black))
+                    }
+                    .foregroundStyle(Color(hex: 0x5A49D8))
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xFFF3D9)).overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(hex: 0xFFD98A), lineWidth: 1)))
+                }
+                .buttonStyle(PressableButtonStyle())
                 HStack(spacing: 8) {
                     SecondaryButton(title: "重开本关", icon: "arrow.counterclockwise") { onRestart() }
                     SecondaryButton(title: "返回王国", icon: "house.fill") { onHome() }
                 }
-                Text("连续倒带会产生裂缝，裂缝宝石被消除时冻结时间 3 秒。")
+                Text("连续倒带会产生裂缝，消除裂缝宝石冻结 3 秒；四连造火箭、2×2 造螺旋桨、L/T 交叉造 TNT、五连造光球。")
                     .font(.game(10.5, .semibold))
                     .foregroundStyle(Color.inkSoft)
                     .multilineTextAlignment(.center)
+                    .lineSpacing(1.6)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
             }
             .padding(22)
@@ -730,7 +759,15 @@ struct PauseOverlay: View {
                     .shadow(color: .black.opacity(0.35), radius: 24, y: 14)
             )
             .padding(.horizontal, 28)
+            if showGuide {
+                SpecialGuidePanel(onClose: {
+                    withAnimation(.easeInOut(duration: 0.18)) { showGuide = false }
+                })
+                .transition(.opacity.combined(with: .scale(scale: 1.03)))
+                .zIndex(3)
+            }
         }
+        .animation(.easeInOut(duration: 0.18), value: showGuide)
     }
 }
 
@@ -744,20 +781,22 @@ struct TogglePill: View {
             Haptics.tap()
             action()
         }) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                 Text(title)
                     .font(.game(12, .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(on ? "开" : "关")
-                    .font(.game(10, .black))
+                    .font(.game(9.5, .black))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2.5)
                     .background(Capsule().fill(on ? Color.emerald : Color(hex: 0xA5A6BC)))
             }
             .foregroundStyle(Color.ink)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 6)
             .frame(height: 38)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Color(hex: 0xF0E9FF)).overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(Color(hex: 0xDDD2FF), lineWidth: 1)))

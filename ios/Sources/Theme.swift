@@ -379,26 +379,151 @@ enum Haptics {
     }
 }
 
+/// Sound-effects engine. Plays the bundled, procedurally synthesized WAV files
+/// through small `AVAudioPlayer` voice pools so rapid-fire events overlap
+/// naturally instead of cutting each other off. `enabled` mirrors the player's
+/// "音效" setting; background music is handled separately by `AudioDirector`
+/// and the two switches never silence each other.
 final class SoundBox {
     static let shared = SoundBox()
-    private var players: [String: AVAudioPlayer] = [:]
+
+    /// Master switch for sound effects (bound to `GameSettings.soundOn`).
     var enabled = true
 
-    private init() {
-        for name in ["tap", "match", "cascade", "crystal", "rewind", "freeze", "win", "lose", "lock"] {
-            if let url = Bundle.main.url(forResource: name, withExtension: "wav") {
-                let p = try? AVAudioPlayer(contentsOf: url)
-                p?.prepareToPlay()
-                players[name] = p
-            }
-        }
+    /// Alias used by newer call sites: sound-effect switch, independent from music.
+    var sfxEnabled: Bool {
+        get { enabled }
+        set { enabled = newValue }
     }
 
+    /// Base effect name → bundled file variants (first one is the canonical
+    /// `name.wav`; the rest are alternates picked across voices / at random).
+    private let bankNames: [String: [String]] = [
+        "tap": ["tap"],
+        "match": ["match", "match_2", "match_3", "match_4"],
+        "cascade": ["cascade", "cascade_2", "cascade_3"],
+        "combo": ["combo"],
+        "crystal": ["crystal"],
+        "rocket": ["rocket"],
+        "tnt": ["tnt"],
+        "light": ["light"],
+        "propeller": ["propeller"],
+        "shuffle": ["shuffle"],
+        "rowClear": ["rowClear"],
+        "colClear": ["colClear"],
+        "freeze": ["freeze"],
+        "rewind": ["rewind"],
+        "lock": ["lock"],
+        "win": ["win"],
+        "lose": ["lose"]
+    ]
+
+    /// Lenient fallbacks for alternative spellings other modules may pass.
+    private let aliasNames: [String: String] = [
+        "row_clear": "rowClear",
+        "col_clear": "colClear",
+        "lineClear": "rowClear",
+        "columnClear": "colClear",
+        "laser": "light",
+        "lazer": "light",
+        "bomb": "tnt",
+        "select": "tap",
+        "swap": "tap",
+        "match_ok": "match",
+        "crystal_break": "crystal",
+        "break": "lock"
+    ]
+
+    /// Simultaneous voices per effect (cycled with the variant list).
+    private let poolCapacity: [String: Int] = [
+        "tap": 2, "match": 4, "cascade": 3, "combo": 2, "crystal": 2, "light": 2,
+        "lock": 2, "rocket": 2, "tnt": 2, "propeller": 1, "shuffle": 1,
+        "rowClear": 1, "colClear": 1, "freeze": 1, "rewind": 1, "win": 1, "lose": 1
+    ]
+
+    private var variants: [String: [URL]] = [:]
+    private var pools: [String: [AVAudioPlayer]] = [:]
+    private var stealCursor: [String: Int] = [:]
+
+    private init() {}
+
+    /// Resolves a requested name to a base effect ("match", "rocket", …).
+    /// Accepts exact names, alias spellings, `match_2`-style variant names and
+    /// engine-suffixed names such as "rocket_launch" or "crystalBreak".
+    private func resolveBase(_ requested: String) -> String? {
+        if bankNames[requested] != nil { return requested }
+        if let alias = aliasNames[requested] { return alias }
+        let lower = requested.lowercased()
+        for base in bankNames.keys {
+            let lb = base.lowercased()
+            if lower == lb || lower.hasPrefix(lb + "_") || lower.hasPrefix(lb + ".") || lower.hasPrefix(lb) {
+                return base
+            }
+        }
+        return nil
+    }
+
+    private func variantURLs(for base: String) -> [URL] {
+        if let cached = variants[base] { return cached }
+        var urls: [URL] = []
+        for n in bankNames[base] ?? [base] {
+            if let u = Bundle.main.url(forResource: n, withExtension: "wav") { urls.append(u) }
+        }
+        variants[base] = urls
+        return urls
+    }
+
+    private func nextPlayer(for base: String, urls: [URL]) -> AVAudioPlayer? {
+        let capacity = max(1, poolCapacity[base] ?? 2)
+        var pool = pools[base] ?? []
+        // 1) Reuse any idle voice.
+        let idle = pool.filter { !$0.isPlaying }
+        if let free = idle.randomElement() { return free }
+        // 2) Grow the pool (each voice is bound to the next file variant).
+        if pool.count < capacity {
+            let url = urls[pool.count % urls.count]
+            guard let p = try? AVAudioPlayer(contentsOf: url) else { return nil }
+            p.enableRate = true
+            _ = p.prepareToPlay()
+            pool.append(p)
+            pools[base] = pool
+            return p
+        }
+        // 3) All voices busy: steal one round-robin.
+        let idx = (stealCursor[base] ?? 0) % pool.count
+        stealCursor[base] = idx + 1
+        let p = pool[idx]
+        p.stop()
+        return p
+    }
+
+    /// Plays a sound effect. Signature kept compatible with the original
+    /// `SoundBox.shared.play(_:volume:)`; unknown names are ignored silently.
     func play(_ name: String, volume: Float = 0.75) {
         guard enabled else { return }
-        guard let p = players[name] else { return }
-        p.volume = volume
+        guard let base = resolveBase(name) else { return }
+        let urls = variantURLs(for: base)
+        guard !urls.isEmpty, let p = nextPlayer(for: base, urls: urls) else { return }
+        var rate: Float = 1.0
+        switch base {
+        case "match":
+            // Small pitch jitter so repeated matches never sound identical.
+            rate = Float.random(in: 0.97...1.04)
+        case "cascade":
+            rate = Float.random(in: 0.98...1.06)
+        case "tap":
+            rate = Float.random(in: 0.98...1.03)
+        case "crystal", "combo", "win", "lose", "rewind", "freeze":
+            rate = Float.random(in: 0.995...1.005)
+        default:
+            rate = 1.0
+        }
+        p.enableRate = true
+        p.rate = rate
+        let clamped = min(1.0, max(0.0, volume))
+        let boost: Float = (base == "cascade" || base == "combo") ? 1.08 : 1.0
+        p.volume = min(1.0, clamped * boost)
         p.currentTime = 0
-        p.play()
+        _ = p.play()
     }
 }

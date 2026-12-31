@@ -77,6 +77,26 @@ struct Burst: Identifiable {
     }
 }
 
+/// Visual description of one activated special piece (rocket beam / TNT ring /
+/// light wave / propeller flight). Born timestamps drive `BlastCanvas`.
+struct BlastEffect: Identifiable {
+    let id = UUID()
+    let kind: SpecialKind
+    let from: Pos
+    let to: Pos
+    let dir: Int
+    let type: Int
+    let born: Date
+    init(kind: SpecialKind, from: Pos, to: Pos, dir: Int, type: Int, born: Date) {
+        self.kind = kind
+        self.from = from
+        self.to = to
+        self.dir = dir
+        self.type = type
+        self.born = born
+    }
+}
+
 struct GameStats: Equatable {
     var matches: Int = 0
     var cascades: Int = 0
@@ -95,10 +115,46 @@ struct MatchRun {
     let type: Int
 }
 
+/// A special piece that will be created on the board by this match wave.
+struct SpecialSpawn: Equatable {
+    let pos: Pos
+    let kind: SpecialKind
+    let dir: Int
+    let type: Int
+}
+
 struct MatchInfo {
     var runs: [MatchRun] = []
+    /// 2×2 same-color squares (each is 4 positions).
+    var blocks: [[Pos]] = []
+    /// Every position taking part in a run or an L/T 3×3 collapse (specials included).
     var clear: Set<Pos> = []
+    /// Horizontal/vertical run intersection cells (L/T corners).
     var crossings: Set<Pos> = []
+    /// 3×3 cells around each crossing.
+    var collapse: Set<Pos> = []
+    /// Special pieces to create at the end of this wave.
+    var spawns: [SpecialSpawn] = []
+    var isEmpty: Bool { runs.isEmpty && blocks.isEmpty }
+}
+
+/// Pure-data effect spec emitted by `expandBlast` (no dates / UUIDs so the
+/// blast expansion can be unit-tested deterministically).
+struct BlastSpec: Equatable {
+    let kind: SpecialKind
+    let from: Pos
+    let to: Pos
+    let dir: Int
+    let type: Int
+}
+
+struct BlastResult {
+    /// Unlocked cells to clear (specials that were activated are included).
+    var toClear: Set<Pos> = []
+    /// Every special piece that went off, in activation order.
+    var activated: [BlastSpec] = []
+    /// Per-lock damage accumulated during this wave (capped at 2).
+    var lockDamage: [Pos: Int] = [:]
 }
 
 @MainActor
@@ -137,8 +193,12 @@ final class GameEngine: ObservableObject {
     @Published var toastText: String? = nil
     @Published var scorePops: [ScorePop] = []
     @Published var bursts: [Burst] = []
+    @Published var blasts: [BlastEffect] = []
     @Published var vanish: [VanishGem] = []
     @Published var hintCells: [Pos] = []
+    /// Rolling record of every banner title shown this session (used by self-tests
+    /// to verify combo names, and handy for debugging).
+    var bannerLog: [String] = []
 
     let movesTotal: Int
     private var history: [Snapshot] = []
@@ -156,6 +216,17 @@ final class GameEngine: ObservableObject {
         }
     }
 
+    /// Internal banner/label configuration for one resolved wave.
+    private struct WaveLabel {
+        let title: String
+        let subtitle: String
+        let icon: String
+        let tint: BannerMessage.Tint
+        let bonus: Int
+        let combo: Bool
+        let sound: String?
+    }
+
     init(level: LevelDefinition, difficulty: DifficultyProfile, demo: Bool = false, preset: String = "") {
         self.level = level
         self.difficulty = difficulty
@@ -167,7 +238,7 @@ final class GameEngine: ObservableObject {
         buildInitialBoard()
         if level.tutorial {
             tutorialStep = 0
-            coach = CoachMessage(title: "欢迎来到时砂王庭", text: "我是时钟精灵「嘀嗒」。滑动两颗相邻宝石，让三颗同色连成一线；我带你把时间握在手里。", icon: "sparkles")
+            coach = CoachMessage(title: "欢迎来到时砂王庭", text: "我是时钟精灵「嘀嗒」。滑动两颗相邻宝石，让三颗同色连成一线；四连、2×2、L/T 与五连还会诞生四种特殊棋子。", icon: "sparkles")
         }
         applyDemoPreset(preset)
     }
@@ -205,6 +276,16 @@ final class GameEngine: ObservableObject {
             busy = true
             historyCount = 1
             timeSand = max(1, timeSand - 1)
+        case "specials":
+            // One of each special kind on the board for screenshots / help pages.
+            let spots: [(Pos, SpecialKind, Int)] = [
+                (Pos(2, 2), .rocket, 0), (Pos(2, 5), .rocket, 1),
+                (Pos(4, 2), .tnt, 0), (Pos(4, 5), .propeller, 0), (Pos(5, 3), .light, 0)
+            ]
+            for (p, kind, dir) in spots where cells[p.index]?.locked != true {
+                cells[p.index]?.specialKind = kind
+                cells[p.index]?.specialDir = dir
+            }
         default:
             break
         }
@@ -233,7 +314,7 @@ final class GameEngine: ObservableObject {
                 fresh[i]?.lockHP = lock.hp
                 fresh[i]?.lockTimer = lock.timer
             }
-            if Self.hasValidMove(fresh) && !Self.hasMatch(fresh) {
+            if Self.hasValidMove(fresh) && !Self.hasMatch(fresh) && !Self.hasBlock(fresh) {
                 cells = fresh
                 lockCount = difficulty.locks.count
                 return
@@ -251,36 +332,122 @@ final class GameEngine: ObservableObject {
         lockCount = difficulty.locks.count
     }
 
+    // MARK: - Static board helpers
+
+    static func inBounds(_ p: Pos) -> Bool {
+        p.r >= 0 && p.r < 8 && p.c >= 0 && p.c < 8
+    }
+
+    static func orthNeighbors(_ p: Pos) -> [Pos] {
+        var out: [Pos] = []
+        for (dr, dc) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            let q = Pos(p.r + dr, p.c + dc)
+            if inBounds(q) { out.append(q) }
+        }
+        return out
+    }
+
+    /// Every in-bounds cell within `radius` (Chebyshev) of `center`.
+    static func square(_ center: Pos, radius: Int) -> [Pos] {
+        let r0 = max(0, center.r - radius), r1 = min(7, center.r + radius)
+        let c0 = max(0, center.c - radius), c1 = min(7, center.c + radius)
+        var out: [Pos] = []
+        for rr in r0...r1 {
+            for cc in c0...c1 {
+                out.append(Pos(rr, cc))
+            }
+        }
+        return out
+    }
+
+    /// Most frequent ordinary color on the board (ties resolved by lowest type).
+    static func mostCommonColor(_ arr: [Gem?]) -> Int? {
+        var counts = [Int](repeating: 0, count: 6)
+        for g in arr.compactMap({ $0 }) where g.isColor {
+            let t = ((g.type % 6) + 6) % 6
+            counts[t] += 1
+        }
+        var best: Int? = nil
+        var bestCount = 0
+        for t in 0..<6 where counts[t] > bestCount {
+            bestCount = counts[t]
+            best = t
+        }
+        return best
+    }
+
+    /// Propeller destination: an unlocked ordinary gem, preferring one in the
+    /// 3×3 neighborhood of a time lock. Falls back to its own position.
+    static func pickPropellerTarget(_ arr: [Gem?], from: Pos) -> Pos {
+        let lockedPositions: [Pos] = (0..<64).compactMap { i in
+            guard let g = arr[i], g.locked else { return nil }
+            return Pos(i / 8, i % 8)
+        }
+        var candidates: [Pos] = []
+        var nearLock: [Pos] = []
+        for i in 0..<64 {
+            guard let g = arr[i], !g.locked, g.specialKind == nil else { continue }
+            let p = Pos(i / 8, i % 8)
+            if p == from { continue }
+            candidates.append(p)
+            if lockedPositions.contains(where: { abs($0.r - p.r) <= 1 && abs($0.c - p.c) <= 1 }) {
+                nearLock.append(p)
+            }
+        }
+        let pool = nearLock.isEmpty ? candidates : nearLock
+        return pool.randomElement() ?? from
+    }
+
     static func hasMatch(_ arr: [Gem?]) -> Bool {
         for r in 0..<8 {
             for c in 0..<6 {
                 let a = arr[r * 8 + c], b = arr[r * 8 + c + 1], d = arr[r * 8 + c + 2]
-                if let a, let b, let d, !a.locked, !b.locked, !d.locked, a.type == b.type, b.type == d.type { return true }
+                if let a, let b, let d, a.isTile, b.isTile, d.isTile, a.type == b.type, b.type == d.type { return true }
             }
         }
         for c in 0..<8 {
             for r in 0..<6 {
-                let a = arr[r * 8 + c], b = arr[(r + 1) * 8 + c], d = arr[(r + 3 - 1 + 0) * 8 + c]
-                if let a, let b, let d, !a.locked, !b.locked, !d.locked, a.type == b.type, b.type == d.type { return true }
+                let a = arr[r * 8 + c], b = arr[(r + 1) * 8 + c], d = arr[(r + 2) * 8 + c]
+                if let a, let b, let d, a.isTile, b.isTile, d.isTile, a.type == b.type, b.type == d.type { return true }
+            }
+        }
+        return false
+    }
+
+    /// Any 2×2 square of same-colored ordinary unlocked gems.
+    static func hasBlock(_ arr: [Gem?]) -> Bool {
+        for r in 0..<7 {
+            for c in 0..<7 {
+                guard let a = arr[r * 8 + c], a.isColor else { continue }
+                guard let b = arr[r * 8 + c + 1], b.isColor, b.type == a.type else { continue }
+                guard let d = arr[(r + 1) * 8 + c], d.isColor, d.type == a.type else { continue }
+                guard let e = arr[(r + 1) * 8 + c + 1], e.isColor, e.type == a.type else { continue }
+                return true
             }
         }
         return false
     }
 
     static func hasValidMove(_ arr: [Gem?]) -> Bool {
+        // Any unlocked special piece can be detonated by tapping it, so it is always a move.
+        let hasSpecial = arr.contains { item -> Bool in
+            guard let g = item else { return false }
+            return g.specialKind != nil && !g.locked
+        }
+        if hasSpecial { return true }
         var copy = arr
         for i in 0..<64 {
             guard let g = copy[i], !g.locked else { continue }
             let r = i / 8, c = i % 8
             if c < 7, let other = copy[i + 1], !other.locked, other.type != g.type {
                 copy.swapAt(i, i + 1)
-                let ok = hasMatch(copy)
+                let ok = hasMatch(copy) || hasBlock(copy)
                 copy.swapAt(i, i + 1)
                 if ok { return true }
             }
             if r < 7, let other = copy[i + 8], !other.locked, other.type != g.type {
                 copy.swapAt(i, i + 8)
-                let ok = hasMatch(copy)
+                let ok = hasMatch(copy) || hasBlock(copy)
                 copy.swapAt(i, i + 8)
                 if ok { return true }
             }
@@ -288,7 +455,214 @@ final class GameEngine: ObservableObject {
         return false
     }
 
-    private func hasValidMove() -> Bool { Self.hasValidMove(cells) }
+    // MARK: - Match analysis (creation rules)
+
+    private static func pickIn(_ list: [Pos], hint: Pos?, arr: [Gem?]) -> Pos? {
+        if let h = hint, list.contains(h), isColor(arr[h.index]) { return h }
+        if !list.isEmpty {
+            let mid = list[list.count / 2]
+            if isColor(arr[mid.index]) { return mid }
+        }
+        return list.first { isColor(arr[$0.index]) }
+    }
+
+    private static func isColor(_ g: Gem?) -> Bool { g?.isColor == true }
+    private static func isTile(_ g: Gem?) -> Bool { g?.isTile == true }
+
+    /// Port of the Web `analyze()`: finds runs, 2×2 blocks, L/T crossings and
+    /// decides which special pieces to create (and where). Creation priority:
+    /// 1) run of 5+ → light, 2) L/T crossing → TNT, 3) 2×2 → propeller,
+    /// 4) straight run of 4 → rocket (horizontal run → horizontal rocket).
+    /// Only ordinary unlocked gems (`isColor`) may host a new special.
+    static func analyze(_ arr: [Gem?], spawnHint: Pos? = nil) -> MatchInfo {
+        var info = MatchInfo()
+        // horizontal runs
+        for r in 0..<8 {
+            var c = 0
+            while c < 8 {
+                guard let first = arr[r * 8 + c], first.isTile else { c += 1; continue }
+                var end = c
+                while end + 1 < 8, let next = arr[r * 8 + end + 1], next.isTile, next.type == first.type { end += 1 }
+                let len = end - c + 1
+                if len >= 3 {
+                    let positions = (c...end).map { Pos(r, $0) }
+                    info.runs.append(MatchRun(cells: positions, horizontal: true, type: first.type))
+                    info.clear.formUnion(positions)
+                }
+                c = end + 1
+            }
+        }
+        // vertical runs
+        for c in 0..<8 {
+            var r = 0
+            while r < 8 {
+                guard let first = arr[r * 8 + c], first.isTile else { r += 1; continue }
+                var end = r
+                while end + 1 < 8, let next = arr[(end + 1) * 8 + c], next.isTile, next.type == first.type { end += 1 }
+                let len = end - r + 1
+                if len >= 3 {
+                    let positions = (r...end).map { Pos($0, c) }
+                    info.runs.append(MatchRun(cells: positions, horizontal: false, type: first.type))
+                    info.clear.formUnion(positions)
+                }
+                r = end + 1
+            }
+        }
+        // 2×2 blocks of ordinary unlocked gems
+        for r in 0..<7 {
+            for c in 0..<7 {
+                guard let a = arr[r * 8 + c], a.isColor else { continue }
+                let quad = [Pos(r, c), Pos(r, c + 1), Pos(r + 1, c), Pos(r + 1, c + 1)]
+                let same = quad.allSatisfy { q in
+                    guard let g = arr[q.index] else { return false }
+                    return g.isColor && g.type == a.type
+                }
+                if same {
+                    info.blocks.append(quad)
+                    // A 2×2 block clears its four cells as well (the one chosen
+                    // as the propeller spawn is kept by resolveWave).
+                    info.clear.formUnion(quad)
+                }
+            }
+        }
+        guard !info.runs.isEmpty || !info.blocks.isEmpty else { return info }
+
+        let runsH = info.runs.filter { $0.horizontal }
+        let runsV = info.runs.filter { !$0.horizontal }
+        let hs = Set(runsH.flatMap { $0.cells })
+        let vs = Set(runsV.flatMap { $0.cells })
+        info.crossings = hs.intersection(vs)
+        var collapse = Set<Pos>()
+        for center in info.crossings {
+            for q in square(center, radius: 1) where isTile(arr[q.index]) {
+                collapse.insert(q)
+            }
+        }
+        info.collapse = collapse
+        info.clear.formUnion(collapse)
+
+        var used = Set<Pos>()
+        var spawns: [SpecialSpawn] = []
+        func push(_ pos: Pos?, _ kind: SpecialKind, _ dir: Int) {
+            guard let pos, !used.contains(pos), let src = arr[pos.index], src.isColor else { return }
+            used.insert(pos)
+            spawns.append(SpecialSpawn(pos: pos, kind: kind, dir: dir, type: src.type))
+        }
+
+        // 1) five-in-a-row (or longer) → light; consumes every arm of the run
+        for run in info.runs where run.cells.count >= 5 {
+            let pos = pickIn(run.cells, hint: spawnHint, arr: arr)
+            push(pos, .light, 0)
+            used.formUnion(run.cells)
+        }
+        // 2) L/T crossings → TNT, unless an arm is a five-run (already promoted to light)
+        for idx in info.crossings.sorted(by: { $0.index < $1.index }) {
+            let hr = info.runs.first { $0.horizontal && $0.cells.contains(idx) }
+            let vr = info.runs.first { !$0.horizontal && $0.cells.contains(idx) }
+            let arms = [hr, vr].compactMap { $0 }
+            if arms.contains(where: { $0.cells.count >= 5 }) {
+                for arm in arms { used.formUnion(arm.cells) }
+                continue
+            }
+            if !used.contains(idx) { push(idx, .tnt, 0) }
+            for arm in arms { used.formUnion(arm.cells) }
+        }
+        // 3) 2×2 squares → propeller
+        for block in info.blocks where !block.contains(where: { used.contains($0) }) {
+            let pos = pickIn(block, hint: spawnHint, arr: arr)
+            push(pos, .propeller, 0)
+            used.formUnion(block)
+        }
+        // 4) straight four → rocket along the run direction (h → row, v → column)
+        for run in info.runs where run.cells.count == 4 {
+            if run.cells.contains(where: { used.contains($0) }) { continue }
+            let pos = pickIn(run.cells, hint: spawnHint, arr: arr)
+            push(pos, .rocket, run.horizontal ? 0 : 1)
+            used.formUnion(run.cells)
+        }
+        info.spawns = spawns
+        return info
+    }
+
+    // MARK: - Blast expansion
+
+    /// Port of the Web `expandBlast()`: walks a BFS queue of positions. Plain
+    /// gems are collected into `toClear`; unlocked specials fire their effect
+    /// and enqueue more cells (rocket row/col, TNT 5×5, propeller target 3×3,
+    /// light all plain gems of one color). Locked gems never clear here: they
+    /// take up to 2 damage when hit directly and 1 damage from any cleared
+    /// neighbour. Chained specials are activated in queue order (no duplicates).
+    static func expandBlast(seeds: [Pos], arr: [Gem?], lightColor: Int? = nil, propellerTargets: [Pos] = []) -> BlastResult {
+        var result = BlastResult()
+        var queue = seeds
+        var head = 0
+        var activated = Set<Pos>()
+        var targets = propellerTargets
+        func damage(_ p: Pos, _ amount: Int) {
+            result.lockDamage[p] = min(2, (result.lockDamage[p] ?? 0) + amount)
+        }
+        while head < queue.count {
+            let p = queue[head]
+            head += 1
+            guard inBounds(p), let g = arr[p.index] else { continue }
+            if g.lockHP > 0 {
+                damage(p, 2)
+                continue
+            }
+            guard let kind = g.specialKind else {
+                result.toClear.insert(p)
+                continue
+            }
+            guard activated.insert(p).inserted else { continue }
+            result.toClear.insert(p)
+            switch kind {
+            case .rocket:
+                let dir = g.specialDir == 1 ? 1 : 0
+                result.activated.append(BlastSpec(kind: .rocket, from: p, to: p, dir: dir, type: g.type))
+                if dir == 0 {
+                    for c in 0..<8 { queue.append(Pos(p.r, c)) }
+                } else {
+                    for r in 0..<8 { queue.append(Pos(r, p.c)) }
+                }
+            case .tnt:
+                result.activated.append(BlastSpec(kind: .tnt, from: p, to: p, dir: 0, type: g.type))
+                queue.append(contentsOf: square(p, radius: 2))
+            case .light:
+                let col = lightColor ?? mostCommonColor(arr)
+                result.activated.append(BlastSpec(kind: .light, from: p, to: p, dir: 0, type: col ?? g.type))
+                if let col {
+                    for i in 0..<64 {
+                        guard let x = arr[i] else { continue }
+                        let q = Pos(i / 8, i % 8)
+                        if x.lockHP > 0 {
+                            if x.type == col { damage(q, 1) }
+                        } else if x.specialKind == nil && x.type == col {
+                            queue.append(q)
+                        }
+                    }
+                }
+            case .propeller:
+                let target: Pos
+                if !targets.isEmpty {
+                    target = targets.removeFirst()
+                } else {
+                    target = pickPropellerTarget(arr, from: p)
+                }
+                result.activated.append(BlastSpec(kind: .propeller, from: p, to: target, dir: 0, type: g.type))
+                queue.append(contentsOf: square(target, radius: 1))
+            }
+        }
+        // Plain cleared gems chip neighbouring locks by 1.
+        let clearedNow = result.toClear
+        for p in clearedNow {
+            for n in orthNeighbors(p) {
+                if let x = arr[n.index], x.lockHP > 0 {
+                    damage(n, 1)
+                }
+            }
+        }
+        return result
+    }
 
     // MARK: - Derived UI state
 
@@ -313,6 +687,15 @@ final class GameEngine: ObservableObject {
         }
     }
 
+    private static func tint(for kind: SpecialKind) -> BannerMessage.Tint {
+        switch kind {
+        case .rocket: return .pink
+        case .tnt: return .gold
+        case .propeller: return .cyan
+        case .light: return .purple
+        }
+    }
+
     // MARK: - Input
 
     func tap(_ p: Pos) {
@@ -334,14 +717,24 @@ final class GameEngine: ObservableObject {
         if let sel = selected {
             if sel == p {
                 selected = nil
+                // Tapping an already-selected special piece again detonates it.
+                if gem.specialKind != nil {
+                    detonate(p)
+                }
             } else if Self.adjacent(sel, p) {
                 selected = nil
                 beginSwap(sel, p)
             } else {
                 selected = p
+                if gem.specialKind != nil {
+                    showToast("\(gem.specialKind?.displayName ?? "特殊棋子")已选中 · 再点一次引爆，或拖到相邻特殊棋子上组合")
+                }
             }
         } else {
             selected = p
+            if gem.specialKind != nil {
+                showToast("\(gem.specialKind?.displayName ?? "特殊棋子")已选中 · 再点一次引爆，或拖到相邻特殊棋子上组合")
+            }
         }
     }
 
@@ -376,7 +769,15 @@ final class GameEngine: ObservableObject {
             cells.swapAt(a.index, b.index)
         }
         await pause(0.22)
-        guard !findMatches().runs.isEmpty else {
+        let ca = cells[a.index]
+        let cb = cells[b.index]
+        let sa = ca?.specialKind
+        let sb = cb?.specialKind
+        let bothSpecial = sa != nil && sb != nil
+        let lightOrd = (sa == SpecialKind.light && sb == nil && cb != nil)
+            || (sb == SpecialKind.light && sa == nil && ca != nil)
+        let info = Self.analyze(cells, spawnHint: b)
+        guard bothSpecial || lightOrd || !info.isEmpty else {
             withAnimation(.spring(response: 0.22, dampingFraction: 0.8)) {
                 cells.swapAt(a.index, b.index)
             }
@@ -401,100 +802,186 @@ final class GameEngine: ObservableObject {
             tutorialStep = 1
             coach = CoachMessage(title: "时间留下了残影", text: "看到右上角的「倒带」了吗？点它，花 1 枚时砂回到你刚交换之前——分数、步数、棋盘都会复原。", icon: "arrow.uturn.backward.circle.fill")
         }
-        await runCascade(chainStart: 1, presetClear: nil)
+        if bothSpecial, let sa, let sb {
+            await fireCombo(a, b, sa: sa, sb: sb)
+            // The combo wave cleared cells directly (not via runCascade), so
+            // collapse & refill before looking for follow-up matches.
+            await collapseAndRefill()
+            await runCascade(chainStart: 2, initialSeeds: nil, initialLabel: nil, spawnHint: nil)
+        } else if lightOrd {
+            await activateLight(a: a, b: b, sa: sa, sb: sb)
+            await collapseAndRefill()
+            await runCascade(chainStart: 2, initialSeeds: nil, initialLabel: nil, spawnHint: nil)
+        } else {
+            await runCascade(chainStart: 1, initialSeeds: nil, initialLabel: nil, spawnHint: b)
+        }
         settleAfterCascade()
     }
 
     // MARK: - Matching
 
     func findMatches() -> MatchInfo {
-        var info = MatchInfo()
-        // horizontal runs
-        for r in 0..<8 {
-            var c = 0
-            while c < 8 {
-                guard let first = cells[r * 8 + c], !first.locked else { c += 1; continue }
-                var end = c
-                while end + 1 < 8, let next = cells[r * 8 + end + 1], !next.locked, next.type == first.type { end += 1 }
-                let len = end - c + 1
-                if len >= 3 {
-                    let positions = (c...end).map { Pos(r, $0) }
-                    info.runs.append(MatchRun(cells: positions, horizontal: true, type: first.type))
-                    info.clear.formUnion(positions)
-                }
-                c = end + 1
-            }
-        }
-        // vertical runs
-        for c in 0..<8 {
-            var r = 0
-            while r < 8 {
-                guard let first = cells[r * 8 + c], !first.locked else { r += 1; continue }
-                var end = r
-                while end + 1 < 8, let next = cells[(end + 1) * 8 + c], !next.locked, next.type == first.type { end += 1 }
-                let len = end - r + 1
-                if len >= 3 {
-                    let positions = (r...end).map { Pos($0, c) }
-                    info.runs.append(MatchRun(cells: positions, horizontal: false, type: first.type))
-                    info.clear.formUnion(positions)
-                }
-                r = end + 1
-            }
-        }
-        let hs = Set(info.runs.filter { $0.horizontal }.flatMap { $0.cells })
-        let vs = Set(info.runs.filter { !$0.horizontal }.flatMap { $0.cells })
-        info.crossings = hs.intersection(vs)
-        return info
+        Self.analyze(cells, spawnHint: nil)
     }
 
-    private func preferredSpawn(_ run: MatchRun, _ info: MatchInfo, swapA: Pos?, swapB: Pos?) -> Pos? {
-        let candidates = [swapB, swapA].compactMap { $0 }
-        for p in candidates where run.cells.contains(p) {
-            if let g = cells[p.index], !g.locked { return p }
+    // MARK: - Combos
+
+    /// Two adjacent special pieces swapped into each other. Port of Web `fireCombo`.
+    private func fireCombo(_ a: Pos, _ b: Pos, sa: SpecialKind, sb: SpecialKind) async {
+        var seeds: [Pos] = [a, b]
+        let lightColor: Int? = nil
+        var propTargets: [Pos] = []
+        var title = "组合技"
+        var subtitle = "两枚特殊棋子同时引爆"
+        var icon = "sparkles"
+        var tint: BannerMessage.Tint = .gold
+        var bonus = 120
+
+        if sa == .light && sb == .light {
+            // 光球 + 光球：全盘清除（时间锁只受直击 / 邻接伤害）
+            seeds = (0..<64).compactMap { i in
+                guard let g = cells[i], !g.locked else { return nil }
+                return Pos(i / 8, i % 8)
+            }
+            title = "时空奇点"
+            subtitle = "全盘清除 · 时间锁重创"
+            icon = "sparkles"
+            tint = .purple
+            bonus = 360
+        } else if sa == .light || sb == .light {
+            // 光球 + 火箭 / TNT / 螺旋桨：盘面最多的普通颜色全部同化并连锁引爆
+            let otherKind: SpecialKind = sa == .light ? sb : sa
+            let col = Self.mostCommonColor(cells) ?? 0
+            var n = 0
+            for i in 0..<64 {
+                guard var g = cells[i], g.lockHP <= 0, g.specialKind == nil, g.type == col else { continue }
+                g.specialKind = otherKind
+                g.specialDir = otherKind == .rocket ? (n % 2 == 1 ? 1 : 0) : 0
+                cells[i] = g
+                seeds.append(Pos(i / 8, i % 8))
+                n += 1
+            }
+            switch otherKind {
+            case .rocket:
+                title = "光能共鸣 · 火箭"; subtitle = "同色宝石化为火箭并连锁发射"; icon = "paperplane.fill"; tint = .pink
+            case .tnt:
+                title = "光能共鸣 · TNT"; subtitle = "同色宝石化为 TNT 并连环爆破"; icon = "flame.fill"; tint = .gold
+            case .propeller:
+                title = "光能共鸣 · 螺旋桨"; subtitle = "同色宝石化为螺旋桨并齐飞"; icon = "wind"; tint = .cyan
+            case .light:
+                title = "光能共鸣"; subtitle = "同色宝石化为光球并连锁汲取"; icon = "sparkles"; tint = .purple
+            }
+            bonus = 260
+        } else if sa == .rocket && sb == .rocket {
+            // 横向与纵向火箭各自贯穿行列，自然形成十字
+            title = "十字爆破"; subtitle = "两枚火箭贯穿行列"; icon = "plus"; tint = .pink; bonus = 140
+        } else if sa == .tnt && sb == .tnt {
+            title = "双重震爆"; subtitle = "连续两轮 5×5 大范围爆破"; icon = "flame.fill"; tint = .gold; bonus = 200
+        } else if sa == .propeller && sb == .propeller {
+            let ta = Self.pickPropellerTarget(cells, from: a)
+            let tb = Self.pickPropellerTarget(cells, from: b)
+            propTargets = [ta, tb]
+            title = "双旋风暴"; subtitle = "两枚旋翼各自飞向目标 3×3"; icon = "wind"; tint = .cyan; bonus = 200
+        } else if sa == .propeller || sb == .propeller {
+            // 螺旋桨 + 火箭 / TNT：螺旋桨携带另一枚飞向目标，在目标处引爆十字 / 5×5
+            let otherKind: SpecialKind = sa == .propeller ? sb : sa
+            let propPos = sa == .propeller ? a : b
+            let target = Self.pickPropellerTarget(cells, from: propPos)
+            propTargets = [target]
+            if otherKind == .rocket {
+                for k in 0..<8 {
+                    seeds.append(Pos(target.r, k))
+                    seeds.append(Pos(k, target.c))
+                }
+                title = "搭载火箭 · 十字风暴"; subtitle = "螺旋桨携带火箭，在目标处引爆十字"; icon = "paperplane.fill"; tint = .pink
+            } else if otherKind == .tnt {
+                seeds.append(contentsOf: Self.square(target, radius: 2))
+                title = "搭载 TNT · 轰炸风暴"; subtitle = "螺旋桨携带 TNT，在目标处引爆 5×5"; icon = "flame.fill"; tint = .gold
+            }
+            bonus = 220
+        } else if (sa == .rocket && sb == .tnt) || (sa == .tnt && sb == .rocket) {
+            title = "轨道轰炸"; subtitle = "火箭光束与 TNT 5×5 爆破叠加"; icon = "flame.fill"; tint = .gold; bonus = 240
         }
-        let middle = run.cells[run.cells.count / 2]
-        if let g = cells[middle.index], !g.locked { return middle }
-        return run.cells.first { cells[$0.index]?.locked == false }
+
+        let res = Self.expandBlast(seeds: seeds, arr: cells, lightColor: lightColor, propellerTargets: propTargets)
+        let label = WaveLabel(title: title, subtitle: subtitle, icon: icon, tint: tint, bonus: bonus, combo: true, sound: nil)
+        await resolveWave(info: nil, result: res, chain: 1, label: label)
+        if timeSand < 9 { timeSand += 1 }
+        Haptics.heavy()
+    }
+
+    /// 光球 + 普通宝石：清除盘面上该普通宝石颜色的全部普通棋子。
+    private func activateLight(a: Pos, b: Pos, sa: SpecialKind?, sb: SpecialKind?) async {
+        let lightPos = sa == SpecialKind.light ? a : b
+        let ordPos = sa == SpecialKind.light ? b : a
+        let color = cells[ordPos.index]?.type ?? 0
+        var seeds: [Pos] = [lightPos]
+        for i in 0..<64 {
+            guard let g = cells[i], g.lockHP <= 0, g.specialKind == nil, g.type == color else { continue }
+            seeds.append(Pos(i / 8, i % 8))
+        }
+        let res = Self.expandBlast(seeds: seeds, arr: cells, lightColor: color, propellerTargets: [])
+        let label = WaveLabel(title: "光能汲取", subtitle: "清除全部同色宝石 · 消耗 1 步交换", icon: "sparkles", tint: .gold, bonus: 80, combo: true, sound: nil)
+        await resolveWave(info: nil, result: res, chain: 1, label: label)
+    }
+
+    /// Tap-to-detonate for a single special piece (costs 1 move unless frozen).
+    private func detonate(_ p: Pos) {
+        guard phase == .playing, !busy, !isRewinding else { return }
+        guard let g = cells[p.index], !g.locked, let kind = g.specialKind else { return }
+        selected = nil
+        toolMode = nil
+        hintCells = []
+        busy = true
+        let freeMove = isFrozen
+        if freeMove {
+            rewindChain = 0
+        } else {
+            history.append(Snapshot(cells: cells, score: score, movesLeft: movesLeft))
+            if history.count > 16 { history.removeFirst(history.count - 16) }
+            historyCount = history.count
+            movesLeft -= 1
+            rewindChain = 0
+            tickTimedLocks()
+        }
+        if level.tutorial && tutorialStep == 0 {
+            tutorialStep = 1
+            coach = CoachMessage(title: "时间留下了残影", text: "看到右上角的「倒带」了吗？点它，花 1 枚时砂回到你刚交换之前——分数、步数、棋盘都会复原。", icon: "arrow.uturn.backward.circle.fill")
+        }
+        let label = WaveLabel(title: "引爆 · \(kind.displayName)", subtitle: kind.hint, icon: kind.icon, tint: Self.tint(for: kind), bonus: 0, combo: false, sound: nil)
+        Task { @MainActor in
+            let res = Self.expandBlast(seeds: [p], arr: self.cells)
+            await self.resolveWave(info: nil, result: res, chain: 1, label: label)
+            // The manual detonation cleared cells directly; collapse & refill
+            // before the cascade loop looks for follow-up matches.
+            await self.collapseAndRefill()
+            await self.runCascade(chainStart: 2, initialSeeds: nil, initialLabel: nil, spawnHint: nil)
+            self.settleAfterCascade()
+        }
     }
 
     // MARK: - Cascade pipeline
 
-    private func runCascade(chainStart: Int, presetClear: Set<Pos>?) async {
+    private func runCascade(chainStart: Int, initialSeeds: [Pos]?, initialLabel: WaveLabel?, spawnHint: Pos?) async {
         var chain = chainStart
-        var preset = presetClear
+        var seeds = initialSeeds
+        var label = initialLabel
+        var hint = spawnHint
         var safety = 0
         while safety < 40 {
             safety += 1
-            var clear: Set<Pos>
-            var spawns: [Pos: Int] = [:]
-            var crossings: Set<Pos> = []
-            if let p = preset {
-                clear = p.filter { cells[$0.index]?.locked != true }
-                preset = nil
+            if let list = seeds {
+                let res = Self.expandBlast(seeds: list, arr: cells)
+                await resolveWave(info: nil, result: res, chain: chain, label: label)
+                seeds = nil
+                label = nil
             } else {
-                let info = findMatches()
-                guard !info.runs.isEmpty else { break }
-                clear = info.clear
-                crossings = info.crossings
-                for run in info.runs where run.cells.count >= 4 {
-                    if let p = preferredSpawn(run, info, swapA: nil, swapB: nil) {
-                        spawns[p] = run.type
-                    }
-                }
-                if !crossings.isEmpty {
-                    for center in crossings {
-                        for rr in max(0, center.r - 1)...min(7, center.r + 1) {
-                            for cc in max(0, center.c - 1)...min(7, center.c + 1) {
-                                let q = Pos(rr, cc)
-                                if let g = cells[q.index], !g.locked { clear.insert(q) }
-                            }
-                        }
-                    }
-                }
-                for p in spawns.keys { clear.remove(p) }
+                let info = Self.analyze(cells, spawnHint: hint)
+                hint = nil
+                guard !info.isEmpty else { break }
+                let res = Self.expandBlast(seeds: Array(info.clear), arr: cells)
+                await resolveWave(info: info, result: res, chain: chain, label: nil)
             }
-            guard !clear.isEmpty || !spawns.isEmpty || !crossings.isEmpty else { break }
-            await resolveWave(clear: clear, spawns: spawns, crossings: crossings, chain: chain)
             await collapseAndRefill()
             chain += 1
             if chain > 32 { break }
@@ -502,25 +989,25 @@ final class GameEngine: ObservableObject {
         }
     }
 
-    private func resolveWave(clear: Set<Pos>, spawns: [Pos: Int], crossings: Set<Pos>, chain: Int) async -> Bool {
+    /// Applies one resolved wave to the board: lock damage, special creation,
+    /// clearing, scoring, effects. Returns whether a time freeze was triggered.
+    @discardableResult
+    private func resolveWave(info: MatchInfo?, result: BlastResult, chain: Int, label: WaveLabel?) async -> Bool {
         let multiplier = min(chain, 5)
-        var gained = 100 * 0 + clear.count * 30 * multiplier
+        let spawns = info?.spawns ?? []
+        let spawnPositions = Set(spawns.map { $0.pos })
+        var gained = 0
         var triggeredFreeze = false
+        var brokenLocks = 0
         stats.matches += 1
         stats.bestChain = max(stats.bestChain, chain)
         if chain >= 2 { stats.cascades += 1 }
-        let clearList = Array(clear)
-        var damagePositions = Set<Pos>()
-        for p in clearList {
-            let neighbors = [Pos(p.r - 1, p.c), Pos(p.r + 1, p.c), Pos(p.r, p.c - 1), Pos(p.r, p.c + 1)]
-            for n in neighbors where (0..<8).contains(n.r) && (0..<8).contains(n.c) {
-                if let g = cells[n.index], g.locked { damagePositions.insert(n) }
-            }
-        }
-        var brokenLocks = 0
-        for p in damagePositions {
+
+        // 1) Time lock damage (direct hit = up to 2, neighbour chip = 1, max 2 per wave).
+        for (p, raw) in result.lockDamage {
             guard var g = cells[p.index], g.locked else { continue }
-            g.lockHP -= 1
+            let dmg = max(1, min(2, raw))
+            g.lockHP -= dmg
             if g.lockHP <= 0 {
                 g.lockHP = 0
                 g.lockTimer = nil
@@ -531,24 +1018,36 @@ final class GameEngine: ObservableObject {
                 addPop("+80", at: p, color: .gold)
                 SoundBox.shared.play("lock", volume: 0.65)
             } else {
-                addPop("锁 -1", at: p, color: .white)
+                addPop("锁 -\(dmg)", at: p, color: .white)
             }
             cells[p.index] = g
         }
         if brokenLocks > 0 { Haptics.heavy() }
-        // Convert 4+ runs into crystal gems (hourglass jewels).
-        for (p, type) in spawns {
-            guard var g = cells[p.index], !g.locked else { continue }
-            g.special = true
-            g.type = type
-            cells[p.index] = g
+
+        // 2) Create special pieces on their spawn spots (gem stays where it is).
+        for sp in spawns {
+            guard var g = cells[sp.pos.index], !g.locked else { continue }
+            g.type = sp.type
+            g.specialKind = sp.kind
+            g.specialDir = sp.kind == .rocket ? sp.dir : 0
+            cells[sp.pos.index] = g
             stats.specialsMade += 1
+            if sp.kind == .tnt { stats.collapses += 1 }
+            if timeSand < 9 {
+                timeSand += 1
+                addPop("时砂 +1", at: sp.pos, color: Color(hex: 0x8FF5FF))
+            }
         }
-        var clearedTypes: [Pos: Int] = [:]
-        for p in clearList {
-            if spawns[p] != nil { continue }
+        gained += spawns.count * 120
+
+        // 3) Clear everything blast expansion collected except fresh spawn spots.
+        var clearedPositions: [Pos] = []
+        var clearedCount = 0
+        for p in result.toClear.sorted(by: { $0.index < $1.index }) {
+            if spawnPositions.contains(p) { continue }
             guard var g = cells[p.index], !g.locked else { continue }
-            if g.special {
+            if g.specialKind != nil {
+                // Recovering a special piece yields a time crystal and one unit of sand.
                 crystals += 1
                 stats.specialsCleared += 1
                 gained += 60
@@ -562,37 +1061,85 @@ final class GameEngine: ObservableObject {
                 triggeredFreeze = true
                 g.cracked = false
             }
-            clearedTypes[p] = g.type
-            let snapshot = Gem(id: g.id, type: g.type, special: g.special, cracked: g.cracked)
+            clearedPositions.append(p)
+            clearedCount += 1
+            let snapshot = Gem(id: g.id, type: g.type, specialKind: g.specialKind, specialDir: g.specialDir, cracked: g.cracked)
             withAnimation(.easeOut(duration: 0.13)) {
                 vanish.append(VanishGem(pos: p, gem: snapshot))
                 cells[p.index] = nil
             }
             addBurst(at: p, type: g.type)
         }
-        if !crossings.isEmpty {
-            gained += 120
-            stats.collapses += 1
-            showBanner(title: "时间塌缩！", subtitle: "L / T 形交叉 · 周围 3×3 清除", icon: "sparkles.rectangle.stack.fill", tint: .purple)
+
+        // 4) Score.
+        let collapsed = info?.collapse.isEmpty == false
+        gained += clearedCount * 40 * multiplier
+        if collapsed { gained += 60 }
+        gained += result.activated.count * 100
+        if let label { gained += label.bonus }
+        if chain > 1 { gained += 20 * chain }
+
+        // 5) Visual effects + per-kind sounds for every activated special.
+        var newBlasts: [BlastEffect] = []
+        for spec in result.activated {
+            newBlasts.append(BlastEffect(kind: spec.kind, from: spec.from, to: spec.to, dir: spec.dir, type: spec.type, born: Date()))
+            switch spec.kind {
+            case .rocket: SoundBox.shared.play("rocket", volume: 0.65)
+            case .tnt: SoundBox.shared.play("tnt", volume: 0.7)
+            case .propeller: SoundBox.shared.play("propeller", volume: 0.6)
+            case .light: SoundBox.shared.play("light", volume: 0.65)
+            }
+        }
+        if !newBlasts.isEmpty {
+            withAnimation(.easeOut(duration: 0.12)) { blasts = newBlasts }
+        }
+        if let label, label.combo {
+            SoundBox.shared.play("combo", volume: 0.8)
+        } else if let label, let sound = label.sound {
+            SoundBox.shared.play(sound, volume: 0.7)
+        }
+
+        // 6) Banner (priority: explicit label > new special > freeze > broken lock > cascade).
+        if let label {
+            showBanner(title: label.title, subtitle: label.subtitle, icon: label.icon, tint: label.tint)
+        } else if let sp = spawns.first {
+            showBanner(title: "\(sp.kind.displayName)就绪",
+                       subtitle: spawns.count > 1 ? "\(spawns.count) 枚特殊棋子 · 再点一次引爆，或与相邻特殊组合" : sp.kind.hint,
+                       icon: sp.kind.icon, tint: Self.tint(for: sp.kind))
         } else if triggeredFreeze {
             showBanner(title: "时间冻结！", subtitle: "自由交换 · 不计步数", icon: "snowflake", tint: .cyan)
+        } else if brokenLocks > 0 {
+            showBanner(title: "破锁 ×\(brokenLocks)", subtitle: "时间锁松动了，继续消除", icon: "lock.open.fill", tint: .emerald)
         } else if chain >= 2 {
             showBanner(title: "连锁 ×\(chain)", subtitle: "节奏正好，继续保持", icon: "bolt.fill", tint: .gold)
         }
+
         if gained > 0 {
             score += gained
-            if let center = averagePos(Array(clearList)) {
+            let centers = clearedPositions + spawns.map { $0.pos }
+            if let center = averagePos(centers) {
                 addPop("+\(gained)", at: center, color: .white, big: true)
             }
         }
-        SoundBox.shared.play(chain > 1 ? "cascade" : "match", volume: 0.65)
+        if label == nil {
+            SoundBox.shared.play(chain > 1 ? "cascade" : "match", volume: 0.65)
+        }
         Haptics.match()
         if triggeredFreeze {
             stats.freezes += 1
             startFreeze(seconds: 3.0)
         }
-        await pause(0.18)
+        await pause(label != nil ? 0.26 : 0.18)
         withAnimation(.easeOut(duration: 0.10)) { vanish.removeAll() }
+        if !newBlasts.isEmpty {
+            // Keep the blasts around for the full Canvas animation, then prune them.
+            let ids = Set(newBlasts.map { $0.id })
+            Task { [weak self] in
+                guard let self else { return }
+                await self.pause(0.62)
+                self.blasts.removeAll { ids.contains($0.id) }
+            }
+        }
         return triggeredFreeze
     }
 
@@ -646,7 +1193,7 @@ final class GameEngine: ObservableObject {
             win()
         } else if movesLeft <= 0 {
             lose()
-        } else if !hasValidMove() {
+        } else if !Self.hasValidMove(cells) {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { shuffleUnlocked() }
             showToast("没有可消的步了 · 时间帮你重排了棋盘")
             busy = false
@@ -791,6 +1338,8 @@ final class GameEngine: ObservableObject {
         Task { @MainActor in
             await pause(0.22)
             let crackedNow = Set(cells.compactMap { $0 }.filter { $0.cracked }.map { $0.id })
+            // Snapshot carries each Gem's specialKind / specialDir / locks, so the
+            // restored board brings special pieces back exactly as they were.
             var restored = snap.cells
             for i in restored.indices {
                 if let g = restored[i], g.cracked == false, crackedNow.contains(g.id) {
@@ -834,7 +1383,7 @@ final class GameEngine: ObservableObject {
             toolMode = nil
             toolsLeft[kind.rawValue] -= 1
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shuffleUnlocked() }
-            SoundBox.shared.play("cascade", volume: 0.55)
+            SoundBox.shared.play("shuffle", volume: 0.55)
             showToast("洗牌完成 · 不消耗步数")
         case .col, .row:
             if toolMode == kind {
@@ -858,52 +1407,55 @@ final class GameEngine: ObservableObject {
         let line = kind == .row ? p.r : p.c
         toolMode = nil
         selected = nil
+        busy = true
         toolsLeft[kind.rawValue] -= 1
         history.append(Snapshot(cells: cells, score: score, movesLeft: movesLeft))
         if history.count > 16 { history.removeFirst(history.count - 16) }
         historyCount = history.count
         movesLeft -= 1
         rewindChain = 0
-        SoundBox.shared.play("tap", volume: 0.6)
+        SoundBox.shared.play(kind == .row ? "rowClear" : "colClear", volume: 0.6)
         Haptics.medium()
+        tickTimedLocks()
+        var seeds: [Pos] = []
+        for i in 0..<8 {
+            let q = kind == .row ? Pos(line, i) : Pos(i, line)
+            if let g = cells[q.index], !g.locked { seeds.append(q) }
+        }
+        let label = WaveLabel(title: kind == .row ? "清行！" : "清列！", subtitle: "整条线路清除 · 消耗 1 步", icon: kind.icon, tint: .emerald, bonus: 0, combo: false, sound: nil)
         Task { @MainActor in
-            busy = true
-            tickTimedLocks()
-            var clear = Set<Pos>()
-            for i in 0..<8 {
-                let q = kind == .row ? Pos(line, i) : Pos(i, line)
-                if let g = cells[q.index], !g.locked { clear.insert(q) }
-            }
-            showBanner(title: kind == .row ? "清行！" : "清列！", subtitle: "整条线路清除 · 消耗 1 步", icon: kind.icon, tint: .emerald)
-            await runCascade(chainStart: 1, presetClear: clear)
-            settleAfterCascade()
+            // Seeds go through the blast expansion so a special piece hit by the
+            // line tool detonates instead of simply vanishing.
+            await self.runCascade(chainStart: 1, initialSeeds: seeds, initialLabel: label, spawnHint: nil)
+            self.settleAfterCascade()
         }
     }
 
+    /// Shuffles all unlocked gems (specials travel with their color + kind);
+    /// locked gems stay put. Never leaves a ready-made match behind.
     private func shuffleUnlocked() {
         var indices: [Int] = []
-        var types: [Int] = []
+        var gems: [Gem] = []
         for i in 0..<64 {
             if let g = cells[i], !g.locked {
                 indices.append(i)
-                types.append(g.type)
+                gems.append(g)
             }
         }
         guard indices.count > 2 else { return }
-        var best: [Int]? = nil
-        for _ in 0..<80 {
-            var perm = types
+        var best: [Gem]? = nil
+        for _ in 0..<400 {
+            var perm = gems
             perm.shuffle()
             var trial = cells
-            for (k, i) in indices.enumerated() { trial[i]?.type = perm[k] }
-            best = perm
-            if !Self.hasMatch(trial) && Self.hasValidMove(trial) {
+            for (k, i) in indices.enumerated() { trial[i] = perm[k] }
+            if !Self.hasMatch(trial) && !Self.hasBlock(trial) {
                 best = perm
-                break
+                if Self.hasValidMove(trial) { break }
             }
         }
         guard let final = best else { return }
-        for (k, i) in indices.enumerated() { cells[i]?.type = final[k] }
+        for (k, i) in indices.enumerated() { cells[i] = final[k] }
     }
 
     func dismissCoach() {
@@ -924,6 +1476,8 @@ final class GameEngine: ObservableObject {
 
     func showBanner(title: String, subtitle: String, icon: String, tint: BannerMessage.Tint) {
         let b = BannerMessage(title: title, subtitle: subtitle, icon: icon, tint: tint)
+        bannerLog.append(title)
+        if bannerLog.count > 60 { bannerLog.removeFirst(bannerLog.count - 60) }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { banner = b }
         bannerTask?.cancel()
         bannerTask = Task { [weak self] in
