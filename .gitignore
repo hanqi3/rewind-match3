@@ -3,3 +3,6 @@ Thumbs.db
 *.log
 node_modules/
 .DS_Store?
+# local build / CI download artifacts (never part of the web deployment)
+dist/release/
+ios/ci/
