@@ -408,7 +408,7 @@
     });
   }
 
-  var API = {
+  var API = { effectsBus:function(){return sfxBus},
     unlock: unlock,
     sfx: sfx,
     play: sfx,

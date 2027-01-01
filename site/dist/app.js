@@ -3,12 +3,12 @@ const $=s=>document.querySelector(s), main=$('main'),dialog=$('dialog'),R=Rewind
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const P={level:1,coins:60,stars:{},stats:{},music:true,sound:true,haptics:true,hints:true};
 try{Object.assign(P,JSON.parse(localStorage.getItem('rw_meta_v1')||'{}'))}catch{}
-P.level=Math.min(45,Math.max(1,Number(P.level)||1));
+P.level=Math.min(100,Math.max(1,Number(P.level)||1));
 T.init(P);
 function save(){try{localStorage.setItem('rw_meta_v1',JSON.stringify(P))}catch{}}
 // One local checkpoint, committed after a resolved turn. Never replay a reward.
 function checkpoint(){
- if(g?.practice||g?.study||g?.daily)return;
+ if(g?.practice||g?.study||g?.daily||g?.infinite)return;
  if(!g || R.won(g) || (!g.movesLeft&&!g.freeze))delete P.match;
  else P.match=JSON.parse(JSON.stringify({...g,level:g.level.id},(k,v)=>v instanceof Set?[...v]:v));
  save();
@@ -50,11 +50,11 @@ function clearEffects(){
 function home(){
  clearEffects();
   g=null;close();clearTimeout(timer);document.body.className='';audio();
-  main.innerHTML=`${garden()}<img class="brand" alt="Rewind" src="assets/rewind.webp">
-  <div class="hud"><div class="bank" aria-label="金币 ${P.coins}">${gem(14)}${P.coins}</div><div class="bank" aria-label="星星">${gem(2)}${Object.values(P.stars).reduce((a,b)=>a+b,0)}</div>
+  main.innerHTML=`${hub()}<img class="brand" alt="Rewind" src="assets/rewind.webp">
+  <div class="hud"><div class="bank" aria-label="金币 ${P.coins}">${gem(14)}${P.coins}</div><div class="bank" aria-label="星星">${gem(2)}${T.available(P)}</div>
   ${round('mute',P.sound||P.music?'sound':'mute','声音') }${round('settings','gear','设置')}</div>
   <div class="startbar">${round('map','map','关卡',true)}
-  ${btn('start',(P.match?'继续游戏':P.level===1?'开始游戏':P.stars[45]?'再次挑战':'进入关卡')+'<small>第 '+(P.match?.level||P.level)+' 关</small>')}
+  ${btn('start',(P.match?'继续游戏':P.level===1?'开始游戏':P.stars[100]?'再次挑战':'进入关卡')+'<small>第 '+(P.match?.level||P.level)+' 关</small>')}
   ${round('guide','book','玩法',true)}</div>`;
 }
 function toast(text){
@@ -73,31 +73,34 @@ function close(){modal='';dialog.close();main.inert=false;$('#screen').classList
 function settings(){
   const on=(k,label)=>`<button class="setting" data-act="set-${k}" role="switch" aria-checked="${!!P[k]}">${label}<i></i></button>`;
   show('settings',g?'暂停游戏':'游戏设置',`<div class="settings">${on('music','背景音乐')+on('sound','消除音效')+on('haptics','触感反馈')+on('hints','交换提示')}</div>
-  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>':`<p>已通关 ${Object.keys(P.stars).length} / 45　最高分 ${P.stats.bestScore||0}</p><p>进度自动保存在当前设备</p>`}`)
+  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>':`<p>已通关 ${Object.keys(P.stars).length} / 100　最高分 ${P.stats.bestScore||0}</p><button class="plain version" data-act="analytics">仅在本机保存 · Rewind 6.0</button>`}`)
 }
 function map(ch=RWLevels[P.level-1].chapter){
   chapter=ch;const l=meta.chapters[ch-1];
-  show('map','冒险关卡',`<div class="chap"><button data-act="prev" aria-label="上一章" ${ch===1?'disabled':''}>${icon('left')}</button><div>第 ${ch} 章 · ${l.name}</div><button data-act="next" aria-label="下一章" ${ch===5?'disabled':''}>${icon('right')}</button></div>
+  show('map','冒险关卡',`<div class="chap"><button data-act="prev" aria-label="上一章" ${ch===1?'disabled':''}>${icon('left')}</button><div>第 ${ch} 章 · ${l.name}</div><button data-act="next" aria-label="下一章" ${ch===10?'disabled':''}>${icon('right')}</button></div>
   <div class="nodes">${RWLevels.slice(l.from-1,l.to).map(({id})=>`<button class="node ${id===P.level?'current':''}" data-act="level-${id}" ${id>P.level?'disabled':''}>${id>P.level?gem(11):id}<small>${id>P.level?id:'★'.repeat(P.stars[id]||0)}</small></button>`).join('')}</div>
-  <p>本章已获得 ${RWLevels.slice(l.from-1,l.to).reduce((n,l)=>n+(P.stars[l.id]||0),0)} / 27 颗星</p>`)
+  <p>本章已获得 ${RWLevels.slice(l.from-1,l.to).reduce((n,l)=>n+(P.stars[l.id]||0),0)} / 30 颗星</p>`)
 }
 function guide(){
- const rows=[[6,'直线四连','横向或纵向清除一整排'],[7,'T 形或 L 形','炸开周围 5 × 5 区域'],[8,'同色 2 × 2 方块','飞向目标，消除周围 3 × 3 区域'],[9,'直线五连','与普通棋子交换，清除该颜色'],[10,'时之砂 · 倒带','每合成一个道具得 1 粒，最多 9 粒。没有砂时，走 3 步补 1 粒。花 1 粒退回上一手，取回步数和棋子。'],[10,'紫格 · 时光回响','倒带会记住上一手第一波清掉的位置。再走一手，连锁结束后，紫格会额外消除。目标按回响格数累计。回响这手不能再倒带。'],[15,'冻结','消除裂纹可冻结 3 秒，期间交换不耗步，也不能倒带。'],[15,'冰晶','消除冰晶上的棋子即可收集'],[11,'时间锁','消除相邻棋子破锁，红色倒计时结束后变为裂纹。']];
- show('guide','玩法手册',`${!g?.practice&&!g?.study?`<button class="primary try" data-act="study-1">练习时之砂</button><div class="shortcuts">${['火箭','炸弹','螺旋桨','光球','组合','冻结'].map((s,i)=>'<button data-act="study-'+(i+1)+'">'+s+'</button>').join('')}</div>`:''}${!g?.practice&&!g?.study?'<button class="primary try" data-act="practice">试用特殊棋子</button>':''}<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${btn('close','知道了')}`)
+ const rows=[[6,'直线四连','横向或纵向清除一整排'],[7,'T 形或 L 形','炸开周围 5 × 5 区域'],[8,'同色 2 × 2 方块','飞向目标，消除周围 3 × 3 区域'],[9,'直线五连','与普通棋子交换，清除该颜色'],[10,'时之砂 · 倒带','光球得 2 粒，其他道具或组合得 1 粒，最多 6 粒。没有砂时，走 3 步补 1 粒。花 1 粒退回上一手，取回步数和棋子。'],[10,'紫格 · 时光回响','倒带会记住上一手第一波清掉的位置。改走另一手，连锁结束后，紫格会额外消除。目标按回响格数累计。回响这手不能再倒带。'],[15,'冻结','消除裂纹可获得 2 次免费交换，期间交换不耗步，也不能倒带。'],[15,'冰晶','消除冰晶上的棋子即可收集'],[11,'时间锁','消除相邻棋子破锁，红色倒计时结束后变为裂纹。']];
+ show('guide','玩法手册',`${!g?.practice&&!g?.study?`<button class="primary try" data-act="study-1">练习时之砂</button><div class="shortcuts">${['火箭','炸弹','螺旋桨','光球','组合','冻结'].map((s,i)=>'<button data-act="study-'+(i+1)+'">'+s+'</button>').join('')}</div>`:''}${!g?.practice&&!g?.study?'<button class="primary try" data-act="practice">试用特殊棋子</button>':''}<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${Object.keys(featureText).filter(x=>x!=='now').map(infoRow).join('')}${btn('close','知道了')}`)
 }
 function goalHTML(f){
  const list=Object.entries(f.need);
  if(g.level.crystalCount)list.push([15,f.ice.length]);
  if(g.level.lockCount)list.push([11,f.locks]);
+ if(g.infinite)return '<div>第 '+g.stage+' 段<br>目标 '+g.next+' 分</div>';
  if(g.level.target)list.unshift([14,Math.max(0,g.level.target-f.score)]);
  const echo=g.level.echoGoal&&f.echoLeft!=null?`<div class="goal echoGoal ${f.echoLeft?'':'done'}" aria-label="还需回响 ${f.echoLeft} 格"><span>回响</span><b>${f.echoLeft||'✓'}</b></div>`:'';
- return echo+list.map(([id,count])=>`<div class="goal ${count?'':'done'}">${id===14?'<span>还差</span>':gem(id)}<b>${count||'✓'}</b></div>`).join('');
+ const extra=f.marks.map(m=>'<div class="goal symbol" aria-label="'+featureText[m.kind][0]+'">'+medal(m.kind)+'<b>'+m.hp+'</b></div>').join('');
+ return extra+echo+list.map(([id,count])=>`<div class="goal ${id===14?"pointsLeft":""} ${count?'':'done'}">${id===14?'<span>还差</span>':gem(id)}<b>${count||'✓'}</b></div>`).join('');
 }
 const tools=[['undo','时之砂倒带',10],['hammer','锤子',12],['row','清行',6],['col','清列',6],['shuffle','洗牌',13]];
 function hud(f=R.frame(g)){
  if(g.practice)return;
  if(g.daily)return dailyHud();
- $('.goals').innerHTML=goalHTML(f);$('.moves b').textContent=f.movesLeft;$('.moves').classList.toggle('low',f.movesLeft<=5);$('.score b').textContent=f.score;
+ if(!g.study)timeBar();
+ const goals=$('.goals');goals.innerHTML=goalHTML(f);const count=goals.children.length;goals.className='goals'+(count>=5?' dense'+(count<=6?' few':''):'');$('.moves b').textContent=f.movesLeft;$('.moves').classList.toggle('low',f.movesLeft<=5);$('.score b').textContent=f.score;
  for(const [k] of tools){
    const el=$('[data-act="'+k+'"]'),undo=k==='undo';
    const n=undo?f.sand:g.tools[k];
@@ -130,21 +133,35 @@ function leavePractice(){
  if(original)boot(original.level.id,original);else home();
 }
 function boot(id,restored=null){
+ if(!restored&&!g&&P.match?.metrics&&P.match.level!==id){
+   g={...P.match,level:RWLevels[P.match.level-1]};recordGame('switch')
+ }
  clearEffects();
  close();stopHint();chosen=tool=drag=queued=null;busy=false;g=restored?{...restored,level:RWLevels[id-1]}:R.create(id);
  if(!restored){
    if(!P.stars[id]&&id<=6)T.teach(g);
    T.deliver(P,g);
+   for(const key in P.bag)g.tools[key]+=P.bag[key];P.bag={};
  }
  // Preserve pre-update objectives in existing saves, including a checkpoint made mid-lesson.
- if(g.practice||g.daily)g.level={...g.level,target:Infinity,echoGoal:0};
+ if(!g.schema){
+   Object.assign(g,{schema:6,marks:[],beats:0,bestEcho:0,toolsUsed:0,legacy:true,freeze:g.freeze?2:0,previous:null,anchor:null,record:null});
+   g.sand=Math.min(6,g.sand);g.echoLeft??=0;g.echoTotal??=0
+ }
+ if(g.legacy){
+   const pos=(id-1)%9+1;
+   g.level={...g.level,ports:[],holes:[],marks:[],lockCount:R.locks(g),crystalCount:g.crystalMask.size,echoGoal:g.echoLeft,
+     target:pos%3===0?Math.round((3500+Math.ceil(id/9)*950+pos*480)/100)*100:0};
+ }
+ setupStats();
+ if(g.practice||g.daily||g.infinite)g.level={...g.level,target:Infinity,echoGoal:0};
  checkpoint();
  document.body.className='playing';audio();
- main.innerHTML=`<div class="gamebar">${round('settings','pause','暂停')}<strong>第 ${id} 关</strong>${round('guide','book','玩法')}</div>
+ main.innerHTML=`<div class="gamebar">${round('settings','pause','暂停')}<div class="timebar"></div>${round('guide','book','玩法')}</div>
  <div class="layout"><div class="panel"><div class="level">第 ${id} 关</div>
  <div class="well moves"><label>剩余步数</label><b></b></div>
  <div class="well tasks"><label>目标</label><div class="goals"></div></div>
- <div class="score">得分<br><b></b></div></div>
+ <div class="score">${g.infinite?"无尽":"第 "+id+" 关"}<br><b></b></div></div>
  <div id="field"><div class="frame"><div id="board" role="grid" aria-label="三消棋盘" tabindex="0"></div></div><div id="guide" aria-live="polite"></div></div>
  <div class="dock">${tools.map(([k,label,id])=>`<button title="${label}" aria-label="${label}" data-act="${k}" class="tool">${gem(id,k==='row'?'h':'')}${k==='undo'?'<strong></strong>':''}<b class="badge"></b></button>`).join('')}</div></div><div id="freeze"></div>`;
  if(g.practice){
@@ -154,10 +171,9 @@ function boot(id,restored=null){
  }
  if(g.daily)setupDaily();
  else if(g.study)$('.gamebar').innerHTML=round('leave','left','退出教学')+'<strong>'+T.lessons[id][0]+'</strong>'+round('guide','book','玩法');
- else if(!g.practice&&T.step(g))$('.gamebar strong').textContent=id+' · '+T.lessons[id][0];
  draw();hud();attach();hintLater(!restored);
  if(!restored&&g.delivery)toast('来信 · '+giftLabel(g.delivery));
- else if(!g.practice&&!g.daily&&!g.study&&g.echoLeft&&!T.step(g)&&!restored)toast('回响目标 · '+g.echoLeft+' 格');
+ else if(!g.marks.length&&!g.practice&&!g.daily&&!g.study&&g.echoLeft&&!T.step(g)&&!restored)toast('回响目标 · '+g.echoLeft+' 格');
 }
 function tip(){
   if(g.daily)return g.daily.ready?'点沙漏，把紫色目标带回上一手':g.rewinds?'命中所有金环，紫环交给回响':'先用一手同时击中所有紫环';
@@ -167,7 +183,8 @@ function tip(){
   }
   if(tool)return {row:'点选要清除的一行',col:'点选要清除的一列',hammer:'点选要敲碎的棋子'}[tool];
   if(T.step(g))return T.step(g)[2];
-  if(g.freeze)return '时间冻结！现在交换不扣步';
+  if(advice())return advice();
+  if(g.infinite)return '冲到 '+g.next+' 分，增加 5 步';
   if(g.echo)return '再走一步，紫格会额外消除'+(g.doubleEcho?'两次':'');
   if(g.echoLeft){
     if(!g.sand)return '合成道具补砂，或再走 '+(3-(g.refill||0))+' 步';
@@ -176,7 +193,7 @@ function tip(){
     return '消除后用时之砂倒带，完成回响目标';
   }
   if(g.level.id<4&&g.cells.some(c=>c.special))return '点击引爆道具，或滑向另一个道具';
-  if(g.cells.some(c=>c.cracked))return '消除裂纹，冻结时间 3 秒';
+  if(g.cells.some(c=>c.cracked))return '消除裂纹，获得两次免费交换';
   if(g.crystalMask.size)return '消除冰晶上的棋子，收集冰晶';
   if(R.locks(g))return '消除时间锁旁的棋子，解开锁链';
   if(g.level.target)return '达到 '+g.level.target+' 分';
@@ -203,40 +220,31 @@ function end(win){
  if(!win){
    save();const extra=P.coins>=100&&!g.bought?btn('extra','加 5 步　'+gem(14)+'100',true):'';
    show('lost','步数用完了',`<p>第 ${l.id} 关 · 还差一点</p><div class="goals missed">${goalHTML(R.frame(g))}</div>
-   ${g.sand&&g.previous?btn('rescue','倒带一步'):''}${extra}${btn('restart','重新挑战',!!g.previous)}<button class="plain" data-act="home">返回主页</button>`,null);sfx('lose');return;
+   ${g.anchor?.age?btn('pin','回到锚点'):''}${g.sand&&g.previous?btn('rescue','倒带一步'):''}${extra}${btn('restart','重新挑战',!!g.previous)}<button class="plain" data-act="home">返回主页</button>`,null);sfx('lose');return;
  }
+ recordGame('win');
  const {stars:n,coins:reward,stamp}=T.win(P,g,meta);
  if(l.id===1)P.learned=true;
  save();sfx('win');buzz(true);
- show('won',l.id===45?'王庭通关！':'关卡完成！',`<div class="stars">${[1,2,3].map(i=>`<div class="${i>n?'grey':''}">${gem(2)}</div>`).join('')}</div>
+ show('won',l.id===100?'王庭通关！':'关卡完成！',`<div class="stars">${[1,2,3].map(i=>`<div class="${i>n?'grey':''}">${gem(2)}</div>`).join('')}</div>
  <p>第 ${l.id} 关 · ${l.name}</p><div class="points">${g.score} 分</div>
  ${g.echoTotal?'<p class="success">时光回响额外消除了 '+g.echoTotal+' 格</p>':''}
  <div class="loot">${gem(14)} +${reward} ${stamp?'<i class="stamp pic1"></i> 邮票 +1':''}</div>
+ <p>${g.movesLeft>=l.star3?'★':'☆'} 剩余 ${l.star3} 步　${n-1-Number(g.movesLeft>=l.star3)?'★':'☆'} ${l.task}</p>
  <p>奖励已寄到庭院的时光邮局</p>
  ${btn('home','返回庭院')}`,null);
 }
-function undo(){
- if(busy||!R.rewind(g))return;
- if(g.daily)g.daily.ready=false;
- T.advance(g);close();chosen=tool=null;stopHint();sfx('rewind');checkpoint();buzz();draw();hud();
- if(g.echo){
-   toast('倒带成功 · 留下 '+g.echo.length+' 格回响');
-   g.echo.forEach((i,k)=>tile(i).animate([{filter:'brightness(3)',scale:.5},{scale:1}],{duration:duration(400),delay:duration(k*6)}));
- }
- $('#board').animate([{scale:1,filter:'brightness(1)'},{scale:.92,filter:'brightness(1.6) hue-rotate(40deg)'},{scale:1,filter:'brightness(1)'}],{duration:380});
- hintLater();
-}
+function undo(){return reverse6()}
 function action(k){
  if(busy){if(k==='settings')caughtPause=true;return}
  sfx('click');
- if(gardenAction(k))return;
+ if(plus(k)||gardenAction(k))return;
  if(g?.practice&&k.startsWith('solo-'))return practice(true,k.slice(5));
  if(k.startsWith('set-')){const key=k.slice(4);P[key]=!P[key];save();audio();settings();return}
  if(k.startsWith('level-')){
    const id=+k.slice(6);
    if(P.match?.level===id)return resume();
-   if(id<=P.level&&P.match)show('confirm','切换关卡','<p>进入第 '+id+' 关会结束当前对局，已获得的星星和金币会保留。</p>'+btn('enter-'+id,'进入第 '+id+' 关')+btn('map','返回关卡',true),'map');
-   else if(id<=P.level)boot(id);
+   if(id<=P.level)stageIntro(id);
    return;
  }
  if(k.startsWith('enter-'))return boot(+k.slice(6));
@@ -251,7 +259,7 @@ function action(k){
  case 'resetDemo':practice(true);break;
  case 'leave':leavePractice();break;
  case 'mute':P.music=P.sound=!(P.music||P.sound);save();home();break;
- case 'start':resume();break;
+ case 'start':if(P.match||P.level<6)resume();else stageIntro(P.level);break;
  case 'map':map();break;
  case 'prev':map(chapter-1);break;
  case 'next':map(chapter+1);break;
@@ -284,14 +292,22 @@ function draw(f=R.frame(g),before=null){
  board.classList.remove('aim');
  board.innerHTML=f.cells.map((c,i)=>{
    const style=loc(i),lock=c.lockHP>0;
+   if(c.hole)return `<div style="${style}" class="tile gap" id="t${i}" aria-hidden="true"></div>`;
    return `<div style="${style}" class="slot ${(i%8+(i>>3))%2?'alt':''} ${f.ice.includes(i)?'ice':''}"></div><div id="t${i}" style="${style}" role="gridcell" aria-label="${lock?'时间锁':RWCore.SPECIAL_NAME[c.special]||RWCore.COLOR_NAME[c.type]}" class="tile${f.echo?.includes(i)?' ghost':''}${c.special?' special '+c.special+' '+(c.dir||''):''}${lock?' lock':''}${i===chosen?' selected':''}${c.cracked?' crack':''}">${c.special?'<i class="halo"></i>':''}${gem(lock?11:specialID[c.special]??c.type,c.dir)}${lock&&(c.lockTimer||c.lockHP>1)?'<b>'+(c.lockTimer?'⏱'+c.lockTimer:'×2')+'</b>':''}</div>`
  }).join('');
- if(g.daily)dailyMarks();
+ if(g.daily)dailyMarks();else overlay(f);
  if(!before)return;
  const index=new Map(before.cells.map((c,i)=>[c,i]));
  f.cells.forEach((c,i)=>{
-   let j=index.get(c);
+   if(c.hole||c.lockHP)return;let j=index.get(c);
    if(j===i)return;
+   if(j!=null&&g.level.ports.length&&j%8!==i%8&&j<32&&i>=32&&(j%8+i%8===7)){
+     const dx=(j%8-i%8)*100;
+     tile(i).animate([{transform:'translate('+dx+'%,'+((j>>3)-(i>>3))*100+'%)'},
+       {transform:'translate('+dx+'%,'+(3-(i>>3))*100+'%) scale(.15)',opacity:0,offset:.46},
+       {transform:'translate(0,'+(4-(i>>3))*100+'%) scale(.15)',opacity:0,offset:.5},
+       {transform:'none',opacity:1}],{duration:duration(290),easing:'ease-in-out'});return;
+   }
    if(j==null&&c.special){tile(i).animate([{scale:.12,filter:'brightness(2.2)'},{scale:1.44,offset:.46},{scale:.92,offset:.77},{scale:1}],{duration:duration(330),easing:'ease-out'});return}
    const dx=j==null?0:j%8-i%8,dy=j==null?-Math.min(4,(i>>3)+1):(j>>3)-(i>>3);
    tile(i).animate([{transform:`translate(${dx*100}%,${dy*100}%)`,opacity:j==null?0:1},{transform:'translate(0,6%)',opacity:1,offset:.81},{transform:'none'}],{duration:duration(210),easing:'ease-in',delay:duration(i%8*3),fill:'backwards'});
@@ -302,6 +318,7 @@ function mark(a){
  chosen=a;if(a!=null)tile(a).classList.add('selected')
 }
 function tap(i){
+ if(g.cells[i].hole){draw();hintLater();return}
  const t=T.step(g);
  if(t){
    if(i===t[0]&&i===t[1])return move(i,i);
@@ -382,7 +399,7 @@ function callout(text){
 }
 function fireworks(w,f){
  const {effects,out,chain}=w;
- const plan=Powers.plan(w,f);
+ const plan=Powers.plan(w,f);ChronoFX.wave(w,f,plan);
  const {at,gather,events}=plan;
  sfx('match',{chain});buzz(effects.length>0);
  if(events.length){
@@ -442,6 +459,7 @@ function fireworks(w,f){
 }
 async function move(a,b,mode=null){
  if(busy||modal)return;
+ if(g.cells[a]?.hole||g.cells[b]?.hole){draw();hintLater();return}
  if(g.daily?.ready){draw();hintLater();toast('点亮起的沙漏倒带');return}
  if(T.step(g)&&(!T.accept(g,a,b)||mode)){chosen=null;draw();hintLater();toast(T.step(g)[0]==='undo'?'点下方发光的沙漏':'请沿箭头滑动');return}
  busy=true;drag=null;stopHint();chosen=tool=null;
@@ -457,6 +475,9 @@ async function move(a,b,mode=null){
    sfx(res?'swap':'bad');await sleep(duration(res?115:230));
  }
  if(res){
+   historyFrames=[before,res.initial,...res.waves.map(w=>w.after)];
+   if(g.anchor)anchorFrames.push(...historyFrames);else anchorFrames=[];
+   trackTurn(res,mode);
    T.advance(g);let f=res.initial;draw(f,mode==='shuffle'?before:null);hud(f);
    if(mode){sfx('boosterShuffle');if(mode==='shuffle')await sleep(duration(260))}
    if(res.label){
@@ -465,7 +486,8 @@ async function move(a,b,mode=null){
      await sleep(duration(230))
    }
    for(const w of res.waves){
-     if(w.replay)await echoFlash(w.replay);
+     if(w.replay){tune('echo');await echoFlash(w.replay)}
+     if(f.marks.length>w.after.marks.length)tune('seal');
      const time=fireworks(w,f);
      await sleep(duration(time));
      draw(w.after,f);hud(w.after);f=w.after;
@@ -475,13 +497,14 @@ async function move(a,b,mode=null){
        Powers.stage(born.map(sp=>({kind:'born',idx:sp.landed,start:0,length:510,tint:Powers.colors[sp.special]})));
        const name=Powers.names[born[0].special];
        callout(name+'合成成功'+(born.length>1?' ×'+born.length:''));
-       if(!g.practice&&!g.daily&&w.after.sand>res.initial.sand){
-         sandFlight(born[0]);toast(name+' · 时之砂 +'+Math.min(born.length,w.after.sand-res.initial.sand))
+       if(!g.practice&&!g.daily&&w.out.sandGain>0){
+         sandFlight(born[0]);toast(name+' · 时之砂 +'+w.out.sandGain)
        }else if(w.chain===1&&!res.label)toast(name+'就绪');
        buzz(true);
      }
-     await sleep(duration(w.out.spawns.length?485:235))
+     await sleep(duration(w.out.spawns.length?365:w.chain>2?164:220))
    }
+   if(res.repeat)toast('重复了原来的一手，回响消散');
    if(res.freeze&&!g.daily){sfx('freeze');toast('时间冻结！交换不耗步')}
    if(res.shuffled){toast('没有可行交换，自动洗牌');draw(R.frame(g),f);await sleep(duration(265))}
  }
@@ -489,19 +512,12 @@ async function move(a,b,mode=null){
  if(g.daily){queued=null;caughtPause=false;if(res)resolveDaily(res);else hintLater();return}
  if(g.study&&!T.step(g)){queued=null;caughtPause=false;finishStudy();return}
  if(g.practice){g.movesLeft=999;g.freeze=0;caughtPause=false;queued=null;hintLater();return}
- if(R.won(g)||(!g.movesLeft&&!g.freeze)){queued=null;caughtPause=false;end(R.won(g));return}
+ if(g.infinite&&checkEndless())return;
+ if(!g.infinite&&(R.won(g)||(!g.movesLeft&&!g.freeze))){queued=null;caughtPause=false;end(R.won(g));return}
  if(caughtPause){caughtPause=false;settings();return}
  hintLater();
  if(queued){const q=queued;queued=null;if(performance.now()-q.time<500)move(q.a,q.b)}
 }
-let last=performance.now();
-setInterval(()=>{
- const now=performance.now(),dt=now-last;last=now;
- if(!g||busy||modal||document.hidden||!g.freeze||g.practice||g.daily)return;
- g.freeze=Math.max(0,g.freeze-dt);document.body.classList.toggle('frozen',!!g.freeze);
- $('#freeze').textContent=g.freeze?'冻结 '+(g.freeze/1000).toFixed(1)+' 秒':'';
- if(!g.freeze){checkpoint();hud();sfx('freezeEnd');if(!g.movesLeft)end(false);else hintLater()}
-},60);
 home();
 if(window.webkit?.messageHandlers?.impact){
  const mode=new URLSearchParams(location.search).get('demo');

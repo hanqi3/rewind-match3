@@ -22,6 +22,7 @@ struct GameSurface: UIViewRepresentable {
         let scripts = configuration.userContentController
         scripts.add(context.coordinator, name: "impact")
         scripts.add(context.coordinator, name: "checkpoint")
+        scripts.add(context.coordinator, name: "csv")
         scripts.addUserScript(WKUserScript(source: GameBridge.storageScript(),
                                             injectionTime: .atDocumentStart,
                                             forMainFrameOnly: true))
@@ -88,8 +89,24 @@ final class GameBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             let generator = value == "heavy" ? heavy : light
             generator.impactOccurred()
             generator.prepare()
+        case "csv":
+            guard value.utf8.count < 600_000,
+                  let web = message.webView,
+                  let presenter = web.window?.rootViewController,
+                  presenter.presentedViewController == nil else { return }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("Rewind.csv")
+            do {
+                try value.write(to: file, atomically: true, encoding: .utf8)
+            } catch { return }
+            let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = web
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: web.bounds.midX, y: web.bounds.midY, width: 1, height: 1)
+            sheet.completionWithItemsHandler = { _, _, _, _ in
+                try? FileManager.default.removeItem(at: file)
+            }
+            presenter.present(sheet, animated: true)
         case "checkpoint":
-            guard value.utf8.count < 160_000, let data = value.data(using: .utf8),
+            guard value.utf8.count < 1_500_000, let data = value.data(using: .utf8),
                   let _ = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
             UserDefaults.standard.set(data, forKey: Self.backupKey)
         default: break

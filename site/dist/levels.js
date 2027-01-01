@@ -118,10 +118,10 @@
     if (cells.some(c => c && c.lockHP <= 0 && c.special)) return true; // 任意特殊棋子都可以再点一次引爆
     for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
       const i = idxAt(r, c), a = cells[i];
-      if (!a || a.lockHP > 0) continue;
+      if (!a || a.hole || a.lockHP > 0) continue;
       for (const [dr, dc] of [[0, 1], [1, 0]]) {
         const rr = r + dr, cc = c + dc; if (rr > 7 || cc > 7) continue;
-        const j = idxAt(rr, cc), b = cells[j]; if (!b || b.lockHP > 0) continue;
+        const j = idxAt(rr, cc), b = cells[j]; if (!b || b.hole || b.lockHP > 0) continue;
         cells[i] = b; cells[j] = a; const ok = quickMatch(cells) || has2x2(cells); cells[i] = a; cells[j] = b; if (ok) return true;
       }
     }
@@ -138,6 +138,7 @@
         do { t = randType(rand); guard++; } while (guard < 40 && ((c >= 2 && cells[idxAt(r, c - 1)]?.type === t && cells[idxAt(r, c - 2)]?.type === t) || (r >= 2 && cells[idxAt(r - 1, c)]?.type === t && cells[idxAt(r - 2, c)]?.type === t)));
         cells[idxAt(r, c)] = makeCell(t, {}, rand);
       }
+      for(const i of level.holes||[])cells[i]={type:null,hole:true,lockHP:0};
       locks.forEach(l => { const c = cells[idxAt(l.r, l.c)]; if (!c) return; c.lockHP = l.hp; c.lockTimer = l.timer || 0; });
       if (!quickMatch(cells) && !has2x2(cells) && hasMove(cells)) return cells;
     }
@@ -154,7 +155,7 @@
   function pickPropellerTarget(state, self, rand = Math.random) {
     const targets = [];
     state.cells.forEach((c,i)=>{
-      if(i===self || !c || c.special) return;
+      if(i===self || !c || c.hole || c.special) return;
       const value = (state.crystalMask?.has(i)?6:0) + (c.lockHP?4:0) + (state.need?.[c.type]>0?1:0);
       targets.push({i,score:value+rand()});
     });
@@ -167,7 +168,7 @@
     const addLock = (j, amt) => { const c = cells[j]; if (!c || c.lockHP <= 0) return; lockDamage.set(j, Math.min(2, (lockDamage.get(j) || 0) + amt)); };
     (seeds || []).forEach(i => { if (i >= 0 && i < 64) queue.push(i); });
     while (queue.length) {
-      const i = queue.shift(); const c = cells[i]; if (!c) continue;
+      const i = queue.shift(); const c = cells[i]; if (!c||c.hole) continue;
       if (c.lockHP > 0) { addLock(i, 2); continue; }
       if (c.special) {
         if (activated.has(i)) continue;
@@ -227,7 +228,7 @@
       const other = sa === 'light' ? sb : sa; const col = mostCommonColor(state.cells) ?? 0;
       let n = 0;
       for (let i = 0; i < 64; i++) {
-        const c = state.cells[i]; if (!c || c.lockHP > 0 || c.special || c.type !== col) continue;
+        const c = state.cells[i]; if (!c || c.hole || c.lockHP > 0 || c.special || c.type !== col) continue;
         c.special = other; c.dir = other === 'rocket' ? (n % 2 ? 'v' : 'h') : null;
         seeds.push(i); n++;
       }
@@ -313,22 +314,32 @@
     });
     const newborn=spawns.map(sp=>cells[sp.idx]=makeCell(sp.type,sp));
     // 固定锁的位置，分段压实。先生成道具再下落，避免覆盖已有道具。
+    // Each track runs upstream to downstream. The two portal tracks cross at mid-board.
+    const transit=[];
     for(let x=0;x<8;x++){
-      let write=56+x;
-      for(let j=write;j>=x;j-=8){
-        if(cells[j]?.lockHP){
-          while(write>j){cells[write]=makeCell(undefined,{},rand);write-=8}
-          write=j-8;
-        } else if(cells[j]){
-          const tile=cells[j];cells[j]=null;cells[write]=tile;write-=8;
+      const linked=state.level?.ports?.length && (x===2||x===5);
+      let run=[];
+      const fall=()=>{
+        const items=run.filter(j=>cells[j]).map(j=>[j,cells[j]]);
+        for(let k=run.length-1;k>=0;k--){
+          const dst=run[k],entry=items.pop();
+          cells[dst]=entry?entry[1]:makeCell(undefined,{},rand);
+          if(entry&&entry[0]%8!==dst%8)transit.push([entry[0],dst])
         }
+        run=[];
+      };
+      for(let r=0;r<8;r++){
+        const j=r*8+(linked&&r>=4?7-x:x);
+        if(cells[j]?.hole||cells[j]?.lockHP)fall();else run.push(j)
       }
-      for(;write>=x;write-=8)cells[write]=makeCell(undefined,{},rand);
+      fall();
     }
     spawns.forEach((sp,k)=>sp.landed=cells.indexOf(newborn[k]));
-    const sandGain = spawns.length;
-    if (spawns.length) state.sand = Math.min(9, (state.sand || 0) + spawns.length);
-    return { gain, removable, crystalsHit, broken, brokenAt, spawns, sandGain, collapse: !!(info && info.collapse.size) };
+    const beforeSand=state.sand||0;
+    const earned=spawns.reduce((n,sp)=>n+(sp.special==='light'?2:1),label?1:0);
+    state.sand=Math.min(6,beforeSand+earned);
+    const sandGain=state.sand-beforeSand;
+    return { gain, transit, removable, crystalsHit, broken, brokenAt, spawns, sandGain, collapse: !!(info && info.collapse.size) };
   }
 
   // 有效交换后红环倒计时锁 -1，归零化为带裂缝的普通宝石（与原实现一致）
@@ -345,16 +356,6 @@
   const core = { idxAt, inside, makeCell, isColor, isTile, analyze, quickMatch, has2x2, hasMove, generateCells, mostCommonColor, pickPropellerTarget, expandBlast, comboPlan, applyWave, tickTimedLocks, SPECIAL_NAME, COLOR_NAME };
 
   /* ---------------- 章节 & 45 关关卡表 ---------------- */
-  const chapters = [
-    { id: 1, short: '序章', name: '晨光庭院', title: '序章 · 晨光庭院', sub: '跟嘀嗒学会交换、倒带与破锁', color: '#2fc4a2', dark: '#0a6d69', from: 1, to: 9 },
-    { id: 2, short: '第 2 章', name: '暮色钟楼', title: '第 2 章 · 暮色钟楼', sub: '在钟声里拆解第一把时间锁', color: '#f08a3c', dark: '#a04a12', from: 10, to: 18 },
-    { id: 3, short: '第 3 章', name: '星夜回廊', title: '第 3 章 · 星夜回廊', sub: '星图与晶体铺成的夜路', color: '#6c63f5', dark: '#3528b0', from: 19, to: 27 },
-    { id: 4, short: '第 4 章', name: '极光钟塔', title: '第 4 章 · 极光钟塔', sub: '霜雪与极光中的双重倒计时', color: '#1f9fd0', dark: '#0c5a9e', from: 28, to: 36 },
-    { id: 5, short: '第 5 章', name: '时砂王庭', title: '第 5 章 · 时砂王庭', sub: '时间尽头的最终王座', color: '#b565e8', dark: '#5b2a9e', from: 37, to: 45 },
-  ];
-
-  // 关卡原始数据：[名称, 步数, 目标分, 初始时砂, 时间锁 'r,c,hp,timer|…'（timer>0 为红环倒计时锁）, 晶体 'r,c|…', 关卡提示]
-  // 保留旧版步数和分数供对照。实际目标见 buildLevels。
   const RAW = [
     // ---------- 序章 · 晨光庭院（1-9） ----------
     ['晨露初醒', 28, 23760, 3, '', '', '教学 · 交换三颗同色宝石完成第一次消除，留意右上角的步数。'],
@@ -363,51 +364,7 @@
     ['石阶回廊', 27, 24010, 3, '3,3,1,0|4,4,1,0', '', '教学 · 时间锁不能交换，消除它上下左右的宝石可以震裂它。'],
     ['蔷薇花墙', 26, 21310, 3, '3,3,1,0|4,4,1,0', '2,2|2,5|5,2|5,5', '收集晶体，同时震碎两把时间锁。'],
     ['白鸽钟亭', 26, 21590, 3, '2,4,2,0|5,3,2,0', '2,2|2,5|5,5', '两把锁需要各命中两次；火箭或 TNT 能一次震碎它们。'],
-    ['暖风回廊', 26, 22470, 3, '1,5,2,4|4,3,2,0', '2,2|5,5', '红环是倒计时锁：每走一有效步 -1，归零会化成带裂缝的宝石。'],
-    ['柑橘庭院', 25, 20450, 3, '2,3,2,0|5,4,2,0|1,5,2,4', '2,2|2,5|5,2|5,5', '消除带裂缝的宝石会冻结时间 3 秒——冻结期间交换不耗步数。'],
-    ['晨光门扉', 25, 22170, 3, '1,5,2,4|4,3,2,0|5,5,1,0', '2,2|2,5|5,2', '序章结业 · 把分数、时间锁和晶体全部处理干净。'],
-    // ---------- 第 2 章 · 暮色钟楼（10-18） ----------
-    ['暮色钟楼', 24, 20970, 3, '1,5,2,4|4,3,2,0|6,6,1,0', '2,2|2,5|5,2|5,5', '暮色降临，时钟开始加速。'],
-    ['薄暮回廊', 24, 21880, 3, '2,2,1,0|2,5,1,0|5,3,2,0', '3,3|4,4|3,4', '三颗晶体挤在棋盘中央，一次爆破就能全部带走。'],
-    ['钟摆高台', 24, 22210, 3, '1,3,2,4|3,6,2,0|6,2,2,0', '2,5|5,5|4,2', '倒计时锁只剩 4 步，优先处理红环。'],
-    ['星屑阶梯', 24, 21220, 3, '2,3,2,0|5,4,2,0|1,5,2,4|6,1,1,0', '2,6|5,1|4,4|6,6', '四把锁 + 四颗晶体，规划好每一步的落点。'],
-    ['碎光栈桥', 23, 21650, 3, '2,2,2,0|5,5,2,0|2,5,2,4|5,2,1,0', '1,4|3,3|4,4|6,4', '棋盘两侧都有锁，别让中间的晶体挡住连消路线。'],
-    ['晚霞风车', 23, 21890, 3, '1,1,1,0|6,6,1,0|3,4,2,4|4,3,2,0', '2,3|5,3|2,5|5,5', 'TNT 的 5×5 爆破可以同时照顾两把锁和中央晶体。'],
-    ['齿轮阁楼', 23, 19440, 4, '2,3,2,0|5,4,2,0|2,5,2,4|5,2,2,0', '1,4|3,3|4,4|6,4', '初始时砂 +1：多一次倒带，也多一条时间线。'],
-    ['铜钟回响', 22, 18870, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,1,0|2,6,1,0', '2,3|5,4|4,1|3,6', '五把锁的耐久各不相同，把范围伤害留给 2 耐久的锁。'],
-    ['午夜齿轮', 22, 19530, 4, '1,5,2,4|4,3,2,0|2,2,2,0|5,5,2,0|6,1,1,0', '2,4|5,2|3,3|4,4|6,6', '午夜钟声敲响 · 五颗晶体与五把时间锁等你收束。'],
-    // ---------- 第 3 章 · 星夜回廊（19-27） ----------
-    ['银河渡口', 24, 23010, 4, '2,3,2,0|5,4,2,0|1,5,2,4', '2,2|2,5|5,2|5,5|0,3', '星河照亮棋盘，五颗晶体分布在外圈与四角。'],
-    ['月影长廊', 23, 24450, 4, '1,3,2,4|3,6,2,0|6,2,2,0|4,4,1,0', '2,2|2,5|5,2|5,5', '红环锁 + 3 把普通锁，优先破红环避免它变成裂缝打乱节奏。'],
-    ['星图密室', 23, 22370, 4, '2,2,2,4|2,5,2,0|5,2,2,0|5,5,2,4', '3,3|3,4|4,3|4,4', '四把锁把四颗晶体围在中央，爆破要从外向内打。'],
-    ['流光拱桥', 23, 21120, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,0', '0,4|2,3|5,4|7,4|3,6', '拱桥两侧的晶体需要纵向消除，多留竖向火箭。'],
-    ['萤火温室', 22, 22400, 4, '2,3,2,0|5,4,2,0|1,5,2,4|6,2,2,0|3,6,1,0', '2,2|2,5|5,2|5,5|0,6', '萤火点点 · 五把锁，其中只有一把红环。'],
-    ['霜月露台', 22, 21700, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,0|2,6,1,0', '2,3|5,4|4,1|3,6|6,6', '露台风大，先清掉边角的锁，再用中央爆破收尾。'],
-    ['极光回廊', 22, 20740, 4, '1,5,2,4|4,3,2,0|2,2,2,4|5,5,2,0|6,1,1,0', '2,4|5,2|3,3|4,4|6,6', '两道红环锁同时倒计时，别让它们都拖到归零。'],
-    ['星轨齿轮', 21, 21200, 4, '2,2,2,0|2,5,2,4|5,2,2,4|5,5,2,0|1,4,1,0|6,4,1,0', '3,3|3,4|4,3|4,4|0,2', '六把锁环绕中央四颗晶体，组合技是破局关键。'],
-    ['观星高塔', 21, 17960, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,0|2,6,2,0|5,1,1,0', '2,3|5,4|4,1|3,6|6,6', '第三章终章 · 三把锁与五颗晶体，21 步内完成。'],
-    // ---------- 第 4 章 · 极光钟塔（28-36） ----------
-    ['极光钟塔', 23, 24850, 4, '1,5,2,4|4,3,2,0|2,2,2,0|5,5,2,0', '2,4|5,2|3,3|4,4|6,6|0,1', '极光钟塔开启 · 六颗晶体，四把时间锁。'],
-    ['冰晶大厅', 22, 23880, 4, '2,2,2,4|2,5,2,0|5,2,2,0|5,5,2,4|0,4,1,0', '3,3|3,4|4,3|4,4|7,4', '冰晶大厅 · 两把红环锁夹着四颗中央晶体。'],
-    ['霜风回廊', 22, 23290, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,0|2,6,2,0|5,1,1,0', '2,3|5,4|4,1|3,6|6,6|0,6', '霜风呼啸 · 六把锁、六颗晶体，步数要花在刀刃上。'],
-    ['雪绒花园', 22, 22710, 4, '1,3,2,4|2,6,2,0|4,4,2,0|6,2,2,0|5,5,1,0', '2,2|2,5|5,2|6,6|0,4|7,3', '花园里的晶体对四角分布，多制造螺旋桨自动追踪。'],
-    ['冰川涌泉', 21, 18380, 4, '2,3,2,0|5,4,2,0|1,5,2,4|6,2,2,0|3,6,2,0|4,1,1,0', '2,2|2,5|5,2|5,5|0,6|7,1', '21 步 · 六把锁与六颗晶体，留意中心的两把 2 耐久锁。'],
-    ['寒星阁楼', 21, 19400, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,4|2,6,2,0|5,1,2,0', '2,3|5,4|4,1|3,6|6,6|0,0', '两把红环锁分别在首行与第 6 行，别让它们同时归零。'],
-    ['光棱高台', 21, 22830, 4, '2,2,2,0|2,5,2,4|5,2,2,4|5,5,2,0|1,4,2,0|6,4,2,0', '3,3|3,4|4,3|4,4|0,2|7,5', '光棱折射 · 中央晶体被六把锁围住，范围爆破价值极高。'],
-    ['永夜长廊', 20, 18920, 4, '1,3,2,4|2,6,2,0|4,4,2,0|6,2,2,0|5,5,2,0|3,1,1,0', '2,2|2,5|5,2|6,6|0,4|7,3|6,7', '永夜之中只有 20 步 · 七颗晶体等待点亮。'],
-    ['极光之心', 20, 10900, 5, '1,5,2,4|4,3,2,0|2,2,2,4|5,5,2,0|6,1,2,0|3,6,1,0', '2,4|5,2|3,3|4,4|6,6|0,1|7,7', '第四章终章 · 初始时砂 5，用倒带改写极光之心的结局。'],
-    // ---------- 第 5 章 · 时砂王庭（37-45） ----------
-    ['时砂王庭', 22, 14990, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,0|2,6,2,4|5,1,2,0', '2,3|5,4|4,1|3,6|6,6|0,0|7,7', '踏入时砂王庭 · 七颗晶体与六把时间锁。'],
-    ['沙漏之门', 22, 23400, 4, '2,2,2,4|2,5,2,0|5,2,2,0|5,5,2,4|0,4,2,0|7,4,2,0', '3,3|3,4|4,3|4,4|0,2|7,5|1,7', '沙漏倒置 · 中央四颗晶体，两侧各有一把红环锁。'],
-    ['倒带圣殿', 21, 19630, 5, '1,5,2,4|4,3,2,0|2,2,2,4|5,5,2,0|6,1,2,0|3,6,2,0', '2,4|5,2|3,3|4,4|6,6|0,1|7,7|1,3', '倒带圣殿 · 八颗晶体，试着用一次倒带换来更顺的局面。'],
-    ['时序回廊', 21, 18010, 5, '2,3,2,0|5,4,2,0|1,5,2,4|6,2,2,4|3,6,2,0|4,1,2,0|0,3,1,0', '2,2|2,5|5,2|5,5|0,6|7,1|6,7', '七把锁 · 其中两把红环，注意倒计时。'],
-    ['命运钟楼', 21, 12950, 4, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,4|2,6,2,0|5,1,2,0|0,7,1,0', '2,3|5,4|4,1|3,6|6,6|0,0|7,7', '命运钟楼的指针开始逆行 · 七把锁与七颗晶体。'],
-    ['碎时星海', 20, 20650, 5, '2,2,2,4|2,5,2,0|5,2,2,0|5,5,2,4|1,4,2,0|6,4,2,4|0,0,1,0', '3,3|3,4|4,3|4,4|0,2|7,5|1,7|6,0', '20 步 · 八颗晶体与七把锁，组合技决定成败。'],
-    ['王座前厅', 20, 16920, 5, '1,5,2,4|4,3,2,0|2,2,2,4|5,5,2,0|6,1,2,4|3,6,2,0|0,3,2,0', '2,4|5,2|3,3|4,4|6,6|0,1|7,7|1,3', '王座前厅 · 三把红环锁同时滴答作响。'],
-    ['永恒齿轮', 20, 10210, 5, '2,3,2,0|5,4,2,0|1,5,2,4|6,2,2,4|3,6,2,0|4,1,2,0|0,3,2,4|7,3,1,0', '2,2|2,5|5,2|5,5|0,6|7,1|6,7|1,0', '八把锁 · 八颗晶体 · 20 步，齿轮咬合的每一步都要精确。'],
-    ['时间尽头', 19, 17660, 5, '1,4,2,4|3,2,2,0|4,5,2,0|6,3,2,4|2,6,2,0|5,1,2,0|0,0,2,0|7,7,2,0', '2,3|5,4|4,1|3,6|6,6|0,3|7,4|1,7', '最终关 · 19 步内完成八把时间锁与八颗晶体的收集。'],
   ];
-
   function parseLocks(s) {
     return (s || '').split('|').filter(Boolean).map(part => {
       const [r, c, hp, timer] = part.split(',').map(Number);
@@ -418,42 +375,100 @@
     return (s || '').split('|').filter(Boolean).map(part => { const [r, c] = part.split(',').map(Number); return { r, c }; });
   }
 
-  function buildLevels() {
-    return RAW.map((row, i) => {
-      const id = i + 1;
-      const chapter = Math.ceil(id / 9);
-      const ch = chapters[chapter - 1];
-      const [name, oldMoves, oldTarget, sand, lockStr, crystalStr, desc] = row;
-      const pos=(id-1)%9+1;
-      const moves=[18,19,20,20,21,21,22,23,22][pos-1]+[0,1,1,1,2][chapter-1]-(pos===9?2:0)+(id===1?2:0)+(id===37?3:0);
-      const need={};
-      if(id<=2){
-        if(id===1)need[0]=4;else {need[1]=6;need[3]=6}
-      } else if(pos%3!==0) need[(id+2)%6]=10+chapter*2+(pos===8?3:0);
-      const target=pos%3===0 ? Math.round((3500+chapter*950+pos*480)/100)*100 : 0;
-      // A time goal counts the recorded cells struck AGAIN, not ordinary matches.
-      const echoGoal = id<=6 ? [8,15,6,6,20,0][id-1] :
-        pos===9 ? 9+chapter*4 : [1,3,5,7,8].includes(pos) ? chapter*2+(pos===8?6:3) : 0;
-      const locks = parseLocks(lockStr);
-      const crystals = parseCrystals(crystalStr);
-      const star3 = Math.max(3, Math.round(moves * 0.22));
-      const star2 = Math.max(1, Math.round(moves * 0.07));
-      const reward = Math.round((60 + chapter * 15 + (id - (chapter - 1) * 9) * 2) / 5) * 5;
-      return {
-        id, chapter, pos: id - (chapter - 1) * 9, chapterTitle: ch.title, chapterShort: ch.short, chapterName: ch.name,
-        name, desc, moves, target, need, echoGoal, sand:id===1?1:sand, locks, crystals, crystalCount: crystals.length, lockCount: locks.length,
-        timedLocks: locks.filter(l => l.timer > 0).length, star3, star2, reward, tools: { shuffle: 1, col: 1, row: 1 },
-      };
+  const titles=['晨光庭院','暮色钟楼','星夜回廊','极光钟塔','时砂王庭','沉睡花园','镜像之城','永夜车站','破碎时空','时间尽头'];
+  const themes=['初遇 火花 追光 换色 共鸣 凝霜 石径 桔树 露台 晨钟','裂隙 橱窗 晚风 落日 灯影 余晖 夜幕 廊道 剪影 报时','双生 星海 银桥 北辰 星河 织梦 起航 星尘 返航 同步','定锚 白夜 试航 浮冰 冰湖 雾凇 航标 雪岭 寒潮 永昼','沙海 古堡 密室 石门 书房 纹章 迷宫 王冠 灯塔 王座','逆流 藤蔓 温室 蜂巢 鸢尾 花架 水池 玫瑰 紫藤 花期','双城 倒影 分岔 水镜 浮岛 斜塔 交界 双桥 反射 重逢','传送 月台 车票 隧道 远行 道岔 车窗 星空 末班 终点','封印 碎片 缺口 断崖 回旋 失落 深渊 幻影 彼岸 修复','起源 轨迹 交错 循环 前夜 余音 回首 重叠 归途 新纪元'];
+  const chapters=titles.map((name,i)=>({id:i+1,name,from:i*10+1,to:i*10+10,title:'第 '+(i+1)+' 章 · '+name}));
+  const shapes={
+    整盘:[],镂空:[18,21,42,45],上下:[24,25,26,27,28,29,30,31],
+    双区:[3,11,19,27,35,43,51,59],沙漏:[16,23,24,25,30,31,32,33,38,39,40,47],
+    回旋:[9,10,11,12,13,21,29,37,45,44,43,42,34,26],断桥:[24,25,26,27,36,37,38,39],
+    车站:[24,27,28,31,32,35,36,39]
+  };
+  function buildLevels(){
+    return Array.from({length:100},(_,i)=>{
+      const id=i+1,c=Math.floor(i/10)+1,p=i%10+1,ch=chapters[c-1];
+      let seed=id*7831+137;
+      const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+      const lesson=id<=6||[11,21,31,51,61,71,81].includes(id);
+      const tier=lesson?0:[1,2,2,3,1,2,2,4,1,5][p-1];
+      const diff=['教学','轻松','普通','困难','超难','章末'][tier];
+      const shape=id<8?'整盘':c===7?['双区','上下','断桥','双区','镂空'][i%5]:c===8?'车站':
+        (c>=9?['沙漏','双区','镂空','回旋','整盘','上下','断桥','车站','镂空','沙漏']:['整盘','整盘','镂空','整盘','整盘','沙漏','整盘','镂空','整盘','沙漏'])[p-1];
+      const holes=shapes[shape],portal=c===8||shape==='车站'||id===100;
+      const ports=portal?[26,37,29,34]:[];
+      const candidates=Array.from({length:64},(_,j)=>j).filter(j=>!holes.includes(j)&&!ports.includes(j));
+      function pick(){return candidates.splice(Math.floor(rand()*candidates.length),1)[0]}
+      const marks=[],boosts=[];
+      const mark=(kind,j=pick(),hp=1)=>{const ix=candidates.indexOf(j);if(ix>=0)candidates.splice(ix,1);marks.push({kind,i:j,hp})};
+      const booster=(j,kind='rocket',dir='h')=>{boosts.push({i:j,kind,dir});candidates.splice(candidates.indexOf(j),1)};
+      // Chapter puzzles always have a deterministic opening. A line tool is a second route.
+      const twins=c>=3&&([1,4,8,10].includes(p)||c===3&&p===3);
+      if(twins||c===2&&[1,2,3,4,6,8,10].includes(p)||c>3&&[3,6,7].includes(p)){
+        const rows=Array.from({length:6},(_,j)=>j+1).filter(y=>[y-1,y,y+1].every(r=>candidates.filter(i=>(i>>3)===r).length>=3));
+        const y=rows[Math.floor(rand()*rows.length)]??1;
+        const center=[3,4,2,5,1,6].find(x=>[y-1,y,y+1].every(r=>candidates.includes(r*8+x)));
+        const row=r=>candidates.filter(i=>(i>>3)===r);
+        if(center!=null){
+          const j=y*8+center;
+          booster(j);
+          for(const z of [j-8,j+8])candidates.splice(candidates.indexOf(z),1);
+          const a=row(y-1),b=row(y+1);
+          mark(twins?'past':'rift',a[0]);
+          if(twins)mark('now',b.at(-1));
+        }else{
+          const x=[1,2,5,6].find(x=>[0,1,2].every(r=>candidates.includes(r*8+x)));
+          booster(x+8);for(const z of [x,x+16])candidates.splice(candidates.indexOf(z),1);mark(twins?'past':'rift',row(0).at(-1));if(twins)mark('now',row(2)[0]);
+        }
+      }
+      if(![64,94].includes(id)&&c>=6&&(p%2===0||c===6&&p===1)&&!(c>=9&&[4,8].includes(p))){
+        const j=pick();mark('pump',j,2);
+        const line=candidates.find(v=>v%8===j%8);
+        if(line!=null)booster(line,'rocket','v');
+      }
+      if(c>=9&&[1,2,4,6,8,10].includes(p)){
+        const row=marks.find(m=>m.kind==='past')?.i;
+        const j=candidates.find(v=>row!=null&&(v>>3)===(row>>3))??pick();
+        mark('seal',j,2);
+        const src=candidates.find(v=>v%8===j%8);
+        if(src!=null)booster(src,'rocket','v')
+      }
+      if(id===94)booster(candidates.find(i=>i%8===marks.find(m=>m.kind==='seal').i%8)??candidates[0],'rocket','v');
+      if(id>=31&&p===7&&!boosts.length)booster(candidates[0],'tnt');
+      const point=j=>({r:j>>3,c:j%8});
+      const locks=[],crystals=[],need={};
+      let target=0;
+      if(id<=6){
+        const old=RAW[i];
+        locks.push(...parseLocks(old[4]));crystals.push(...parseCrystals(old[5]));
+        const first=[{}, {0:6,2:6},{1:11,3:10,4:15},{},{0:12,5:6},{1:12},{}];
+        Object.assign(need,first[id]);target=id===3?4300:id===6?4800:0;
+      }else{
+        const n=Math.max(0,Math.min(7,Math.floor((c+tier)/2)-(holes.length>=8?2:0)-(marks.length>1?1:0)));
+        for(let k=0;k<n;k++)locks.push({...point(pick()),hp:k%3===0&&c>1?2:1,timer:k%3===1&&id>=9?5+k:0});
+        for(let k=0;k<Math.min(8,1+Math.floor(c/3)+Math.floor(tier*.7));k++)crystals.push(point(pick()));
+        if([3,6,10].includes(p))target=3200+c*530+650*tier+(p===10?3800:0);
+        else need[(p+c)%6]=7+c+Math.round(tier*1.5);
+      }
+      const echoGoal=id<=6?[8,15,6,6,20,0][i]:[2,5,9].includes(p)?0:Math.min(20,3+Math.floor(c*.7)+tier*2);
+      const moves=id<=6?[11,12,14,13,14,16][i]:[23,23,20,17,15,17][tier]+Math.floor(c*.52)+(marks.length?2:0)+(holes.length>=7?2:0)+(c>=9?3:0)-(c<=5&&[4,10].includes(p)?5:0)-(p===8?(c>=8?6:2):0)-(p===10&&c>=8?5:0)+([64,94].includes(id)?3:0);
+      const sand=id===1?1:tier>=3||marks.length?3:2;
+      const star3=Math.max(2,Math.round(moves*.24));
+      const task=twins?'同步双钟且不用工具':echoGoal?'单次回响至少 '+Math.min(8,echoGoal)+' 格':'不用辅助工具';
+      return {id,chapter:c,pos:p,name:themes[c-1].split(' ')[p-1],chapterName:ch.name,chapterTitle:ch.title,shape,holes,ports,marks,boosts,
+        locks,crystals,need,sand,echoGoal,moves,task,star3,star2:star3,tier,diff,target,
+        difficulty:Math.round(100*(.25*Math.min(1,(30-moves+2*c)/24)+.20*Math.min(1,(locks.length+marks.length*2)/10)+.15*Math.min(1,(crystals.length+(target/2000||Object.values(need)[0]/5||0))/12)+.15*holes.length/14+.15*Math.min(1,(marks.length*4+echoGoal)/20)+.1*Math.min(1,(6+tier+c/2)/16))),
+        crystalCount:crystals.length,lockCount:locks.length,timedLocks:locks.filter(l=>l.timer).length,
+        reward:60+c*7+tier*5,tools:{shuffle:1,col:1,row:1}};
     });
   }
-  const levels = buildLevels();
-
-  const levelsById = new Map(levels.map(l => [l.id, l]));
-  const levelCount = levels.length;
-  const getLevel = id => levelsById.get(+id) || null;
-  const getChapter = id => chapters.find(c => c.id === +id) || null;
-  function starsFor(level, movesLeft) { if (movesLeft >= level.star3) return 3; if (movesLeft >= level.star2) return 2; return 1; }
-  const starBonus = 15;
+  const levels=buildLevels();
+  const levelCount=levels.length;
+  const getLevel=id=>levels[id-1]||null,getChapter=id=>chapters[id-1]||null;
+  function starsFor(level,movesLeft,g){
+    const special=level.task==='同步双钟且不用工具'?g?.synced&&!g?.toolsUsed:level.echoGoal?g?.bestEcho>=Math.min(8,level.echoGoal):!g?.toolsUsed;
+    return 1+Number(movesLeft>=level.star3)+Number(!!special)
+  }
+  const starBonus=15;
   const replayReward = stars => 15 + stars * 5;
 
   return { levels, chapters, core, levelCount, getLevel, getChapter, starsFor, starBonus, replayReward };

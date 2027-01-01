@@ -1,0 +1,8 @@
+/* Keep board chrome and level markers visible under the rewinding glass. */
+#board .chrono-film{position:absolute;inset:0;width:100%;height:100%;z-index:11;pointer-events:none;border-radius:inherit}
+#board.chrono-running .tile, #board.chrono-running .ring{visibility:hidden}
+#screen .chrono-aurora{position:absolute;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(ellipse at 50% 49%,transparent 24%,#67fcff55 48%,#8878ff99 65%,#ff71bcab 79%,#ffd647b3 93%);animation:chrono-aurora-roll .68s ease-out both}
+@keyframes chrono-aurora-roll{0%{transform:scale(.77);opacity:0}18%{opacity:.8}48%{opacity:1}100%{transform:scale(1.43);opacity:0}}
+@media(prefers-reduced-motion:reduce){#screen .chrono-aurora,#board .chrono-film{display:none}#board.chrono-running .tile,#board.chrono-running .ring{visibility:visible}}
+#field .chrono-wave{position:absolute;z-index:8;pointer-events:none;border-radius:3%;overflow:hidden}
+@media(prefers-reduced-motion:reduce){#field .chrono-wave{display:none}}

@@ -16,36 +16,20 @@ function garden(){
  $('#screen').dataset.sky=view;
  const weather=$('#weather');
  weather.innerHTML=Array.from({length:27},(_,i)=>`<i style="--l:${(7+i*53)%100}%;--sec:${5+i%6}s;--lag:-${i*1.73}s"></i>`).join('');
- const fresh=!P.learned;
+ const fresh=!P.learned&&!P.stars[1];
  return `<button class="postBtn ${b.letters?'mailReady':''}" data-act="post" aria-label="${mailbox()==='时光邮局'?'时光邮局':'时光邮局 '+mailbox()}">
   ${envelope()}${b.letters?'<em>'+b.letters+'</em>':''}<span>${mailbox()}</span></button>
   <button class="albumBtn" data-act="album"><i class="stamp pic${view}"></i><span>时光相册</span>${T.times.some(([x],i)=>x&&cleared()>=x&&i>(P.seen||0))?'<em>!</em>':''}</button>
   ${fresh?'<button class="teachBtn" data-act="study-1">'+gem(10)+'时之砂教学</button>':'<button class="teachBtn" data-act="daily">'+gem(10)+'每日时谜</button>'}`;
 }
-function giftLabel(type){return type==='sand'?'开局多 2 粒时之砂':'首次回响连续触发两次'}
-function post(note=''){
- const b=P.post,f=b.flight,wait=f?Math.max(0,f.due-P.stats.wins):0;
- const ready=f?(wait?'再赢 '+wait+' 局送达':(g?.delivery||P.match?.delivery?'本局已启用':'下次开新局送达')):'';
- const collect=b.letters?`<div class="letter"><strong>来自第 ${b.last.id} 关的信</strong>
- <p>${b.last.echo?'你让 '+b.last.echo+' 格棋子再次消除了。':'小雪鸮捎来了你的通关奖励。'}</p>
- <div class="loot">${gem(14)} +${b.coins} ${b.unread?'<i class="stamp pic1"></i> +'+b.unread:''}</div>
- ${btn('claim','收下'+(b.letters>1?'全部 '+b.letters+' 封':'奖励'))}</div>`:'';
- const send=(type,k,title,desc)=>`<button data-act="send-${type}" class="send" ${!b.stamps?'disabled':''}>${gem(k)}<span><b>${title}</b><small>${desc}</small></span>›</button>`;
- show('post','时光邮局',`${collect}${note?'<p class="success">'+note+'</p>':''}
- <div class="letterTitle">寄给未来的自己 <span>邮票 × ${b.stamps}</span></div>
- ${f?`<div class="flight">${envelope()}<b>${ready}</b><p>${giftLabel(f.type)}<br>这份礼物保留到通关。</p></div>`:
- `<p>每关首次通关送一张邮票。用一张寄出一份礼物，选好后由小雪鸮送达。</p>
- ${send('sand',10,'下一局 · 沙漏补给','开新局多 2 粒时之砂')}
- ${send('double',9,'再赢两局 · 双重回响','之后开新局，首次回响触发两次')}`}
- <button class="plain" data-act="daily">挑战每日时谜</button><button class="plain" data-act="close">回到庭院</button>`);
-}
+function giftLabel(k){return T.gifts[k][1]}
 function album(i=P.sky||0){
  const [min,name,story]=T.times[i],n=cleared(),unlocked=min<=n;
  P.seen=T.times.filter(t=>t[0]<=n).length-1;save();
  show('album','时光相册',`<div class="memory pic${i}"><strong>${name} · 钟楼庭院</strong></div>
  <p>${unlocked?story:'再通过 '+(min-n)+' 个新关卡，就能找回这段时光。'}</p>
  <div class="prints">${T.times.map(([count,label],j)=>`<button class="${i===j?'viewed':''} ${n<count?'closed':''}" data-act="sky-${j}" aria-label="${label}"><i class="stamp pic${j}"></i>${n<count?count+' 关':label}</button>`).join('')}</div>
- ${unlocked?btn('setSky-'+i,i===P.sky||(!i&&!P.sky)?'返回庭院':'设为主页 · '+name):btn('close','返回庭院',true)}`);
+ <button class="plain" data-act="restore">修复庭院 · 已找回 ${Object.keys(P.repairs).filter(k=>restored(k)).length}/10 段记忆</button>${unlocked?btn('setSky-'+i,i===P.sky||(!i&&!P.sky)?'返回庭院':'设为主页 · '+name):btn('close','返回庭院',true)}`);
 }
 function gardenAction(k){
  if(k==='daily'){boot(2,T.daily());return true}
@@ -54,15 +38,6 @@ function gardenAction(k){
  if(k.startsWith('sky-')){album(+k.slice(4));return true}
  if(k.startsWith('setSky-')){P.sky=+k.slice(7);save();home();sfx('rewindEnd');return true}
  if(k==='album'){album();$('.albumBtn em')?.remove();return true}
- if(k==='post'){post();return true}
- if(k==='claim'){
-   if(T.claim(P)){save();home();sfx('propsBurst');buzz(true);post('奖励已收下')}
-   return true
- }
- if(k.startsWith('send-')){
-   if(T.send(P,k.slice(5))){save();home();sfx('rewindEnd');post('信已寄出！')}
-   return true
- }
  return false;
 }
 function study(id){
@@ -79,7 +54,7 @@ function clockText(){
  if(T.step(g)&&T.step(g)[0]!=='undo'&&!g.echo)return '时之砂';
  if(g.echo)return '回响 '+g.echo.length+' 格'+(g.doubleEcho?' ×2':'');
  if(!g.sand)return '再走 '+(3-(g.refill||0))+' 步补砂';
- if(g.freeze)return '冻结中';
+ if(g.freeze)return '免费 '+g.freeze+' 手';
  return g.record?.length?'倒带 · '+g.record.length+' 格':'时之砂';
 }
 function teachMarks(){

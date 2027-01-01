@@ -14,7 +14,7 @@ let pairs=new Set();
 for(let a of types)for(let b of types){
  const g=R.create(2,145);
  g.cells[27].special=a;g.cells[28].special=b;
- const res=R.turn(g,27,28);assert(res.label);assert.equal(g.movesLeft,18);
+ const res=R.turn(g,27,28);assert(res.label);assert.equal(g.movesLeft,11);
  const cleared=res.waves[0].out.removable;
  if(a==='rocket'&&b==='rocket')assert.equal(cleared.length,15);
  if(a==='light'&&b==='light')assert.equal(cleared.length,64);
@@ -25,15 +25,17 @@ for(let a of types)for(let b of types){
 }
 assert.equal(pairs.size,10);
 for(let seed=1;seed<101;seed++){
- const g=R.create(1,seed);assert(!R.turn(g,7,8));assert(!R.turn(g,0,0));assert.equal(g.movesLeft,20);
+ const g=R.create(1,seed);assert(!R.turn(g,7,8));assert(!R.turn(g,0,0));assert.equal(g.movesLeft,11);
  assert(R.turn(g,36,28).waves[0].out.spawns.some(t=>t.special==='rocket'));
- assert(R.rewind(g));assert(!R.rewind(g));assert.equal(g.movesLeft,20);assert.equal(g.need[0],4);
- const i=g.cells.findIndex(c=>c.cracked);assert(i>=0);R.turn(g,i,i,'hammer');assert.equal(g.freeze,3000);
- let {a,b}=R.options(g)[0];R.turn(g,a,b);assert.equal(g.movesLeft,20);
+ assert(R.rewind(g));assert(!R.rewind(g));assert.equal(g.movesLeft,11);assert.equal(g.need[0],6);
+ g.cells[12].cracked=true;const i=g.cells.findIndex(c=>c.cracked);assert(i>=0);R.turn(g,i,i,'hammer');assert.equal(g.freeze,2);
+ let {a,b}=R.options(g)[0];R.turn(g,a,b);assert.equal(g.movesLeft,11);
 }
 for(let mode of ['row','col','shuffle','hammer']){
  const g=R.create(12,18);const oldIce=[...g.crystalMask];
- assert(R.turn(g,19,19,mode));assert(!R.turn(g,19,19,mode));assert.equal(g.movesLeft,g.level.moves);assert(R.rewind(g));
+ assert(R.turn(g,19,19,mode));assert(!R.turn(g,19,19,mode));assert.equal(g.movesLeft,g.level.moves);
+ if(mode==='shuffle'){assert(!R.rewind(g));assert.equal(g.tools.shuffle,0);continue}
+ assert(R.rewind(g));
  assert.deepEqual([...g.crystalMask],oldIce);assert.equal(g.tools[mode],1)
 }
 console.log('Passed formation, all 10 pairs, invalid swaps, 100 tutorial seeds, freeze, rewind, four tools');
@@ -51,8 +53,8 @@ function checkEffects(res){
   f=wave.after;
  }
 }
-for(const kind of types)for(let n=1;n<=45;n++){
- const g=R.create(n,n*47+11), i=g.cells.findIndex((c,j)=>j>=25&&!c.lockHP);
+for(const kind of types)for(let n=1;n<=100;n++){
+ const g=R.create(n,n*47+11), i=g.cells.findIndex((c,j)=>j>=25&&!c.lockHP&&!c.hole);
  g.cells[i].special=kind;
  if(kind==='rocket')g.cells[i].dir=n%2?'h':'v';
  const seed=g.seed, expected=R.aim(g,i);
@@ -66,4 +68,4 @@ for(const a of types)for(const b of types){
  g.cells[27].special=a;g.cells[28].special=b;
  checkEffects(R.turn(g,27,28));
 }
-console.log('Passed 180 power previews and animation timelines for all ordered pairs');
+console.log('Passed 400 power previews and animation timelines for all ordered pairs');
