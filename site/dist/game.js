@@ -12,7 +12,7 @@ function create(id,seed=Date.now()){
   const level=L[id-1];
   const g={level,seed,need:{...level.need},score:0,sand:level.sand,movesLeft:level.moves,
     crystalMask:new Set(level.crystals.map(p=>p.r*8+p.c)),stats:{maxChain:0},tools:{...level.tools,hammer:1},
-    rewinds:0,freeze:0};
+    rewinds:0,freeze:0,echoLeft:level.echoGoal,echo:null,refill:0,echoTotal:0};
   g.cells=C.generateCells(level,()=>random(g));
   // Leave a horizontal four in reach of the first swipe.
   if(id===1){
@@ -26,12 +26,15 @@ function create(id,seed=Date.now()){
   return g;
 }
 function snapshot(g){
-  return {score:g.score,movesLeft:g.movesLeft,need:{...g.need},sand:g.sand,seed:g.seed,
+  return {refill:g.refill,score:g.score,movesLeft:g.movesLeft,need:{...g.need},sand:g.sand,seed:g.seed,
     cells:g.cells.map(c=>({...c})),crystalMask:new Set(g.crystalMask),tools:{...g.tools}};
 }
 function rewind(g){
   if(!g.previous||!g.sand||g.freeze>0)return false;
   const sand=Math.min(g.sand-1,g.previous.sand);
+  // Only the first wave is recorded. The second timeline keeps coordinates, never object references.
+  g.echo=g.record?.length?[...g.record]:null;
+  g.record=null;
   Object.assign(g,g.previous,{previous:null,sand});
   const cracks=g.cells.filter(C.isColor);
   for(let k=0;k<Math.min(3,++g.rewinds)&&cracks.length;k++)
@@ -39,7 +42,7 @@ function rewind(g){
   return true;
 }
 const locks=g=>g.cells.filter(c=>c.lockHP>0).length;
-const won=g=>g.score>=g.level.target&&!locks(g)&&!g.crystalMask.size&&!Object.values(g.need).some(Boolean);
+const won=g=>!g.echoLeft&&g.score>=g.level.target&&!locks(g)&&!g.crystalMask.size&&!Object.values(g.need).some(Boolean);
 function shuffle(g){
   const slots=g.cells.map((c,i)=>C.isColor(c)?i:-1).filter(i=>i>=0);
   for(let n=0;n<160;n++){
@@ -77,7 +80,7 @@ function options(g){
 }
 // Each frame keeps cell identity. The renderer animates only actual displacements.
 function frame(g){
-  return {cells:[...g.cells],ice:[...g.crystalMask],need:{...g.need},locks:locks(g),score:g.score,movesLeft:g.movesLeft,sand:g.sand};
+  return {echo:g.echo,echoLeft:g.echoLeft,cells:[...g.cells],ice:[...g.crystalMask],need:{...g.need},locks:locks(g),score:g.score,movesLeft:g.movesLeft,sand:g.sand};
 }
 function turn(g,a,b=a,tool=null,animate=true){
   const cells=g.cells,ca=cells[a],cb=cells[b],rand=()=>random(g);
@@ -113,10 +116,20 @@ function turn(g,a,b=a,tool=null,animate=true){
     }
     if(!frozen)g.movesLeft--;
   }
-  g.previous=frozen?null:snap;
+  const playback=g.echo;
+  // An echo cannot re-record itself. Invalid moves leave a pending echo intact.
+  g.previous=frozen||playback?null:snap;
+  g.record=null;
+  let replays=playback?(g.doubleEcho?2:1):0;
+  if(playback)g.doubleEcho=false;
   const initial=animate?frame(g):null;
   let chain=0,expired=[],ticked=!!tool||frozen;
   while(true){
+    let echoWave=false;
+    if(!info&&!seeds.length&&replays>0){
+      echoWave=true;seeds=playback;replays--;
+      g.echo=replays?playback:null;
+    }
     if(!info&&!seeds.length){
       if(ticked)break;
       ticked=true;expired=C.tickTimedLocks(g);
@@ -126,10 +139,18 @@ function turn(g,a,b=a,tool=null,animate=true){
     const res=C.expandBlast(g,info?[...info.clearSet]:seeds,opts,rand);
     if([...res.toClear].some(i=>cells[i].cracked))freeze=true;
     const out=C.applyWave(g,info,res,++chain,chain===1?label:null,rand);
-    if(animate)waves.push({out,effects:res.effects,after:frame(g),chain,damaged:[...res.lockDamage.keys()]});
+    if(chain===1&&g.previous)g.record=out.removable;
+    if(echoWave){
+      g.echoLeft=Math.max(0,(g.echoLeft||0)-playback.length);
+      g.echoTotal=(g.echoTotal||0)+playback.length;
+    }
+    if(animate)waves.push({replay:echoWave?playback:null,out,effects:res.effects,after:frame(g),chain,damaged:[...res.lockDamage.keys()]});
     info=C.analyze(cells);seeds=[];opts={};
     if(chain>100)throw Error('Cascade limit');
   }
+  // Recover even on boards with no four-of-a-kind. No credit for a shuffle.
+  if(g.sand)g.refill=0;
+  else if(!tool && (g.refill=(g.refill||0)+1)>=3){g.sand=1;g.refill=0}
   if(freeze)g.freeze=3000;
   const shuffled=!won(g)&&!C.hasMove(cells);
   if(shuffled)shuffle(g);

@@ -27,7 +27,7 @@ assert.equal(pairs.size,10);
 for(let seed=1;seed<101;seed++){
  const g=R.create(1,seed);assert(!R.turn(g,7,8));assert(!R.turn(g,0,0));assert.equal(g.movesLeft,20);
  assert(R.turn(g,36,28).waves[0].out.spawns.some(t=>t.special==='rocket'));
- assert(R.rewind(g));assert(!R.rewind(g));assert.equal(g.movesLeft,20);assert.equal(g.need[0],10);
+ assert(R.rewind(g));assert(!R.rewind(g));assert.equal(g.movesLeft,20);assert.equal(g.need[0],4);
  const i=g.cells.findIndex(c=>c.cracked);assert(i>=0);R.turn(g,i,i,'hammer');assert.equal(g.freeze,3000);
  let {a,b}=R.options(g)[0];R.turn(g,a,b);assert.equal(g.movesLeft,20);
 }

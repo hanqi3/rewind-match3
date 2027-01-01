@@ -428,9 +428,12 @@
       const moves=[18,19,20,20,21,21,22,23,22][pos-1]+[0,1,1,1,2][chapter-1]-(pos===9?2:0)+(id===1?2:0)+(id===37?3:0);
       const need={};
       if(id<=2){
-        need[id-1]=id===1?10:14; need[id+1]=id===1?10:14;
+        if(id===1)need[0]=4;else {need[1]=6;need[3]=6}
       } else if(pos%3!==0) need[(id+2)%6]=10+chapter*2+(pos===8?3:0);
       const target=pos%3===0 ? Math.round((3500+chapter*950+pos*480)/100)*100 : 0;
+      // A time goal counts the recorded cells struck AGAIN, not ordinary matches.
+      const echoGoal = id<=6 ? [8,15,6,6,20,0][id-1] :
+        pos===9 ? 9+chapter*4 : [1,3,5,7,8].includes(pos) ? chapter*2+(pos===8?6:3) : 0;
       const locks = parseLocks(lockStr);
       const crystals = parseCrystals(crystalStr);
       const star3 = Math.max(3, Math.round(moves * 0.22));
@@ -438,7 +441,7 @@
       const reward = Math.round((60 + chapter * 15 + (id - (chapter - 1) * 9) * 2) / 5) * 5;
       return {
         id, chapter, pos: id - (chapter - 1) * 9, chapterTitle: ch.title, chapterShort: ch.short, chapterName: ch.name,
-        name, desc, moves, target, need, sand, locks, crystals, crystalCount: crystals.length, lockCount: locks.length,
+        name, desc, moves, target, need, echoGoal, sand:id===1?1:sand, locks, crystals, crystalCount: crystals.length, lockCount: locks.length,
         timedLocks: locks.filter(l => l.timer > 0).length, star3, star2, reward, tools: { shuffle: 1, col: 1, row: 1 },
       };
     });
