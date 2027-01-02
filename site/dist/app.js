@@ -189,11 +189,9 @@ function hud(f=R.frame(g)){
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
    if(lastHud.score!=null&&f.score>lastHud.score)$('.score b').animate([{scale:1.22},{scale:1}],{duration:180,easing:'ease-out'});
    if(lastHud.moves!=null&&f.movesLeft<lastHud.moves)$('.moves b').animate([{scale:1.25,offset:.2},{scale:1}],{duration:200,easing:'ease-out'});
-   const nowDone=new Set([...goals.children].filter(el=>el.classList.contains('done')).map(el=>el.getAttribute('aria-label')));
-   for(const key of nowDone)if(!lastHud.done.has(key)){
-     const el=[...goals.children].find(el=>el.getAttribute('aria-label')===key);
-     el?.animate([{scale:1.35,filter:'brightness(1.6)'},{scale:1,filter:'none'}],{duration:320,easing:'cubic-bezier(.22,1.36,.45,1)'});
-   }
+   const items=[...goals.children];
+   const nowDone=new Set(items.map((el,i)=>el.classList.contains('done')?i:-1).filter(i=>i>=0));
+   for(const i of nowDone)if(!lastHud.done.has(i))items[i]?.animate([{scale:1.35,filter:'brightness(1.6)'},{scale:1,filter:'none'}],{duration:320,easing:'cubic-bezier(.22,1.36,.45,1)'});
    lastHud={score:f.score,moves:f.movesLeft,done:nowDone};
  }
  for(const [k] of tools){
@@ -231,8 +229,10 @@ function boot(id,restored=null){
  if(!restored&&!g&&P.match?.metrics&&P.match.level!==id){
    g={...P.match,level:RWLevels[P.match.level-1]};recordGame('switch')
  }
- clearEffects();stopBlitzTimer();
+ clearEffects();stopBlitzTimer();lastHud={score:null,moves:null,done:new Set()};
  close();stopHint();chosen=tool=drag=queued=null;busy=false;g=restored?{...restored,level:RWLevels[id-1]}:R.create(id);
+ // v72 前的进行中存档没有 vineMask：恢复时按关卡定义重建，避免时之苔目标丢失
+ if(restored&&!(g.vineMask instanceof Set))g.vineMask=new Set((g.level.vines||[]).map(v=>v.r*8+v.c));
  if(!restored){
    if(!P.stars[id]&&id<=6)T.teach(g);
    if(!g.blitz){T.deliver(P,g);for(const key in P.bag)g.tools[key]+=P.bag[key];P.bag={}}

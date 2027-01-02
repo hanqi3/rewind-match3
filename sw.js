@@ -2,14 +2,14 @@
    VERSION and the ?v= suffixes below are kept in sync with the HTML entry and checks/web.sha256
    by checks/bump_version.py. HTML navigations go to the network first so a new release is picked
    up immediately; versioned code and assets are served cache-first. */
-const VERSION='72';
+const VERSION='73';
 const CACHE='rewind-v'+VERSION;
 const PRECACHE=[
   './',
   './site/dist/',
-  './site/dist/app.js?v=72',
-  './site/dist/art.css?v=72',
-  './site/dist/art.js?v=72',
+  './site/dist/app.js?v=73',
+  './site/dist/art.css?v=73',
+  './site/dist/art.js?v=73',
   './site/dist/assets/0.webp',
   './site/dist/assets/1.webp',
   './site/dist/assets/10.webp',
@@ -32,26 +32,26 @@ const PRECACHE=[
   './site/dist/assets/icon-512.png',
   './site/dist/assets/icon.png',
   './site/dist/assets/rewind.webp',
-  './site/dist/audio.js?v=72',
-  './site/dist/chrono-fx.css?v=72',
-  './site/dist/chrono-fx.js?v=72',
-  './site/dist/device.css?v=72',
-  './site/dist/device.js?v=72',
-  './site/dist/features.css?v=72',
-  './site/dist/features.js?v=72',
-  './site/dist/game.js?v=72',
-  './site/dist/garden.js?v=72',
-  './site/dist/i18n.js?v=72',
+  './site/dist/audio.js?v=73',
+  './site/dist/chrono-fx.css?v=73',
+  './site/dist/chrono-fx.js?v=73',
+  './site/dist/device.css?v=73',
+  './site/dist/device.js?v=73',
+  './site/dist/features.css?v=73',
+  './site/dist/features.js?v=73',
+  './site/dist/game.js?v=73',
+  './site/dist/garden.js?v=73',
+  './site/dist/i18n.js?v=73',
   './site/dist/index.html',
-  './site/dist/jewels.js?v=72',
-  './site/dist/levels.js?v=72',
+  './site/dist/jewels.js?v=73',
+  './site/dist/levels.js?v=73',
   './site/dist/manifest.json',
-  './site/dist/powers.css?v=72',
-  './site/dist/powers.js?v=72',
-  './site/dist/save.js?v=72',
-  './site/dist/style.css?v=72',
-  './site/dist/time.css?v=72',
-  './site/dist/time.js?v=72'
+  './site/dist/powers.css?v=73',
+  './site/dist/powers.js?v=73',
+  './site/dist/save.js?v=73',
+  './site/dist/style.css?v=73',
+  './site/dist/time.css?v=73',
+  './site/dist/time.js?v=73'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(
