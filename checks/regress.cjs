@@ -93,11 +93,25 @@ for(const id of vineLevels){
 
 /* ---- 5) Wiring: business code must keep using the shared factories ---- */
 {
-  const feat=dist('features.js'),app=dist('app.js');
-  check('wiring: features.js run() uses makeModeState(\'endless\')',/makeModeState\('endless'\)/.test(feat));
-  check('wiring: features.js startBlitz() uses makeModeState(\'blitz\')',/makeModeState\('blitz'\)/.test(feat));
+  // 剥注释后按函数体断言，防止“注释假装调用 / 只引用不调用 / 空参调用”绕过接线检查。
+  const strip=s=>s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'');
+  const fnBody=(src,name)=>{
+    const i=src.indexOf('function '+name+'(');
+    if(i<0)return '';
+    let depth=0;const j=src.indexOf('{',i);
+    for(let k=j;k<src.length;k++){
+      if(src[k]==='{')depth++;
+      else if(src[k]==='}'){depth--;if(!depth)return src.slice(j,k+1)}
+    }
+    return '';
+  };
+  const feat=strip(dist('features.js')),app=strip(dist('app.js'));
+  const runBody=fnBody(feat,'run'),blitzBody=fnBody(feat,'startBlitz');
+  check('wiring: features.js run() really calls makeModeState("endless")',runBody.includes("makeModeState('endless')"));
+  check('wiring: features.js startBlitz() really calls makeModeState("blitz")',blitzBody.includes("makeModeState('blitz')"));
   check('wiring: features.js no longer hand-rolls an empty need',!/need:\{\}/.test(feat));
-  check('wiring: app.js restore path calls RWSave.migrateMatch',/RWSave\.migrateMatch/.test(app));
+  check('wiring: app.js restores via RWSave.migrateMatch(g,g.level) inside if(restored)',
+    /if\(restored\)\s*RWSave\.migrateMatch\(\s*\w+(?:\.\w+)?\s*,\s*\w+(?:\.\w+)?\s*\)/.test(app));
   check('wiring: app.js no longer inlines the vineMask rebuild',/new Set\(\(g\.level\.vines/.test(app)===false);
 }
 
