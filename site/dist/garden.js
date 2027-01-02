@@ -20,13 +20,13 @@ function garden(){
  return `<button class="postBtn ${b.letters?'mailReady':''}" data-act="post" aria-label="${mailbox()==='时光邮局'?'时光邮局':'时光邮局 '+mailbox()}">
   ${envelope()}${b.letters?'<em>'+b.letters+'</em>':''}<span>${mailbox()}</span></button>
   <button class="albumBtn" data-act="album"><i class="stamp pic${view}"></i><span>时光相册</span>${T.times.some(([x],i)=>x&&cleared()>=x&&i>(P.seen||0))?'<em>!</em>':''}</button>
-  ${fresh?'<button class="teachBtn" data-act="study-1">'+gem(10)+'时之砂教学</button>':'<button class="teachBtn" data-act="daily">'+gem(10)+'每日时谜</button>'}`;
+  ${fresh?'<button class="teachBtn" data-act="study-1">'+gem(10)+'时之砂教学</button>':'<button class="teachBtn" data-act="map">'+gem(2)+L79('第 '+Math.ceil(P.level/10)+' 章 · ','Ch. '+Math.ceil(P.level/10)+' · ')+RWI18n.tr(RWLevels[P.level-1].diff)+'</button>'}`;
 }
 function giftLabel(k){return T.gifts[k][1]}
 function album(i=P.sky||0){
  const [min,name,story]=T.times[i],n=cleared(),unlocked=min<=n;
  P.seen=T.times.filter(t=>t[0]<=n).length-1;save();
- show('album','时光相册',`<div class="memory pic${i}"><strong>${name} · 钟楼庭院</strong></div>
+ show('album','时光相册',`<button class="plain" data-act="reels">精彩回放</button><div class="memory pic${i}"><strong>${name} · 钟楼庭院</strong></div>
  <p>${unlocked?story:'再通过 '+(min-n)+' 个新关卡，就能找回这段时光。'}</p>
  <div class="prints">${T.times.map(([count,label],j)=>`<button class="${i===j?'viewed':''} ${n<count?'closed':''}" data-act="sky-${j}" aria-label="${label}"><i class="stamp pic${j}"></i>${n<count?count+' 关':label}</button>`).join('')}</div>
  <button class="plain" data-act="restore">修复庭院 · 已找回 ${Object.keys(P.repairs).filter(k=>restored(k)).length}/10 段记忆</button>${unlocked?btn('setSky-'+i,i===P.sky||(!i&&!P.sky)?'返回庭院':'设为主页 · '+name):btn('close','返回庭院',true)}`);
@@ -53,6 +53,7 @@ function finishStudy(){
 function clockText(){
  if(T.step(g)&&T.step(g)[0]!=='undo'&&!g.echo)return '时之砂';
  if(g.echo)return '回响 '+g.echo.length+' 格'+(g.doubleEcho?' ×2':'');
+ if(g.blitz)return g.record?.length?L79('倒带 · '+g.record.length+' 格','Rewind · '+g.record.length):L79('时之砂','Sand');
  if(!g.sand)return '再走 '+(3-(g.refill||0))+' 步补砂';
  if(g.freeze)return '免费 '+g.freeze+' 手';
  return g.record?.length?'倒带 · '+g.record.length+' 格':'时之砂';

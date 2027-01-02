@@ -10,6 +10,8 @@ const device=(navigator.languages&&navigator.languages[0])||navigator.language||
 const lang=saved==='en'||saved==='zh'?saved:(/^en\b/i.test(device)?'en':'zh');
 
 const DICT={
+"换装":"Style","挑战中心":"Challenges","精彩回放":"Highlights","主页":"Home","重玩":"Restart","单独试用火箭":"Try rocket","单独试用炸弹":"Try bomb","单独试用螺旋桨":"Try propeller","单独试用彩虹光球":"Try rainbow orb","返回庭院":"Back to Courtyard","完美回响":"Perfect echo",
+
 "进度未能保存，请到设置里导出存档":"Couldn't save progress. Export a save code in Settings.",
 "出了点状况":"Something went wrong",
 "游戏遇到了意外错误。进度仍保存在本机，通常返回主页即可继续。":"The game hit an unexpected error. Your progress is still on this device; going back home usually fixes it.",
@@ -117,7 +119,7 @@ const DICT={
 "消除音效":"Sound effects",
 "触感反馈":"Haptics",
 "交换提示":"Swap hints",
-"仅在本机保存 · Rewind 6.0":"Stored on this device only · Rewind 6.0",
+"仅在本机保存 · Rewind 7.0":"Stored on this device only · Rewind 7.0",
 "关闭":"Close",
 "练习时之砂":"Practice Time Sand",
 "试用特殊棋子":"Try specials",
@@ -166,6 +168,11 @@ const DICT={
 };
 
 const RULES=[
+[/^倒带 · (\d+) 格$/, 'Rewind · $1'],
+[/^第 (\d+) 关 · 已尝试 (\d+) 次$/, 'Level $1 · $2 attempts'],
+[/^修复庭院 · 已找回 (\d+)\/10 段记忆$/, 'Courtyard · $1/10 memories'],
+[/^还剩 (\d+) 处藤蔓 · 在苔上消除即可割除$/, '$1 moss · use specials or echoes'],
+
 [/^(.+) · (\d+) 步$/, (m,a,b)=>tr(a)+' · '+b+' moves'],
 [/^第 (\d+) 关 ·\s*$/, 'Level $1'],
 [/^再赢 (\d+) 局后 · 第 (\d+) 关$/, 'After $1 more wins · Level $2'],

@@ -100,3 +100,32 @@ progress{accent-color:#61b62e;height:22px;width:90%}
 .timebar .blitzClock.urgent{background:linear-gradient(#ff5a5a,#c21230);animation:blitzPulse 1s infinite}
 @keyframes blitzPulse{50%{filter:brightness(1.4)}}
 
+
+#screen .modes{top:50%;left:3%;right:3%}
+#screen .harbor button{font-size:min(3.3cqw,15px)}
+#screen .spectre{position:absolute;inset:-2%;display:grid;place-items:center;background:#8b37e8a6;box-shadow:inset 0 0 0 2px #fff,0 0 10px #9e43ff;border-radius:24%;z-index:6;pointer-events:none}
+#screen .spectre img{width:90%;filter:drop-shadow(0 0 4px white) hue-rotate(238deg)}
+.sprout{background:#156836;color:white;position:absolute;bottom:0;right:0;z-index:5;font-size:12px;padding:1px 4px;border-radius:9px}
+.reelfield{display:grid;grid-template-columns:repeat(8,1fr);background:#144a88;border:3px solid #ffc546;border-radius:16px;overflow:hidden;padding:4px}
+.reelfield i{display:grid;place-items:center;aspect-ratio:1;background:#a0d3fb;border:1px solid #4273aa;border-radius:12%}
+.reelfield .recho{background:#b388ff}
+#screen .reelfield img{width:100%;height:auto;animation:reel79 .23s ease-out}
+@keyframes reel79{from{transform:translateY(-20%);opacity:.65}}
+.victory79{font-weight:900;color:#8645b1;padding:6px 0}
+#screen .victory79 img{width:11%;max-width:38px;animation:fly79 1s calc(.09s * var(--i)) both}
+@keyframes fly79{0%{transform:translateY(25px) scale(.3)}50%{transform:translateY(-12px) rotate(-18deg) scale(1.18);filter:drop-shadow(0 0 8px gold)}78%{filter:brightness(2.5)}}
+#screen .address input{width:32%;font:inherit;padding:7px;border:2px solid #e0a443;background:#fff9df;border-radius:12px;color:#42347b}
+#screen .timebar button{touch-action:manipulation}
+#screen .timebar .blitzClock{background:linear-gradient(#973edb,#5830b1)}
+#screen .startbar .primary small{font-size:.49em}
+@container game (max-height:700px){#screen .harbor button{font-size:12px}#screen .teachBtn{bottom:28.1%}#screen .modes{top:50.5%}}
+@media(prefers-reduced-motion:reduce){#screen .victory79 img,#screen .reelfield img{animation:none}}
+
+
+.bursts79{display:flex;height:40px;align-items:center;justify-content:center}
+.bursts79 span{position:relative;flex:0 1 11%;min-width:0}
+#screen .bursts79 span img{width:100%}
+.bursts79 span:after{content:'✦';position:absolute;inset:0;font-size:32px;color:#ffe16b;opacity:0;text-shadow:0 0 6px #fa6517;animation:burst79 .56s calc(.09s * var(--i) + .51s) both}
+@keyframes burst79{0%{opacity:0;transform:scale(.1)}42%{opacity:1;transform:scale(1.65)}100%{opacity:0;transform:translateY(-25px) scale(.45)}}
+@media(prefers-reduced-motion:reduce){.bursts79 span:after{animation:none}}
+

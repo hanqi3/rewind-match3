@@ -8,7 +8,7 @@ for(let i=0;i<35;i++){
  assert.equal(T.checkDaily(g,R.turn(g,...a[1])),'won',g.daily.name);
 }
 // Finish every guided gesture in order. Round-trip a checkpoint between every input.
-const roundtrip=g=>JSON.parse(JSON.stringify(g,(k,v)=>v instanceof Set?[...v]:v),(k,v)=>k==='crystalMask'?new Set(v):v);
+const roundtrip=g=>JSON.parse(JSON.stringify(g,(k,v)=>v instanceof Set?[...v]:v),(k,v)=>k==='crystalMask'||k==='vineMask'?new Set(v):v);
 for(let id=1;id<=6;id++){
  let g=R.create(id,1);T.teach(g);assert(!L.core.analyze(g.cells));
  while(T.step(g)){
@@ -77,8 +77,12 @@ for(const level of L.levels){
  assert(level.name&&s.cells.length===64&&L.core.hasMove(s.cells));
  assert(level.marks.every(m=>Number.isInteger(m.i)&&!s.cells[m.i].hole));
  if(level.marks.some(m=>m.kind==='past')){
-   const i=level.boosts[0].i;assert(R.turn(s,i,i-8));assert(!s.synced);
-   assert(R.rewind(s));assert(R.turn(s,i,i+8));assert(s.synced,'clocks '+level.id)
+   const i=level.boosts[0].i,delta={classic:8,cross:1,reverse:-8,split:8}[level.route];
+   assert(R.turn(s,i,i-delta));assert(!s.synced);
+   assert(R.rewind(s));if(level.route==='split'){
+     const j=level.boosts.find(b=>b.dir==='v'&&b.i%8===level.marks.find(m=>m.kind==='now').i%8).i;
+     assert(R.turn(s,j,j))
+   }else assert(R.turn(s,i,i+delta));assert(s.synced,'clocks '+level.id)
  }
 }
 {

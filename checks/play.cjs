@@ -10,6 +10,11 @@ for(const l of levels){
     let n=0,s=seed+131,rand=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
     while((g.movesLeft||g.freeze||g.previous&&g.sand)&&!R.won(g)&&n++<90){
       assert(!C.analyze(g.cells));assert(C.hasMove(g.cells));
+      if(g.anchorDone===false){
+        if(!g.anchor)R.anchor(g);
+        if(g.anchor?.age===2){R.recall(g);continue}
+        if(g.anchor){const m=R.options(g)[0];R.turn(g,m.a,m.b,null,false);continue}
+      }
       const t=T.step(g);
       const wanted=g.marks.some(m=>(['past','rift'].includes(m.kind)||m.kind==='seal'&&m.hp===1)&&g.record?.includes(m.i));
       if(t?.[0]==='undo'||(!t&&!g.freeze&&g.previous&&g.record?.length&&g.sand&&(wanted||g.echoLeft&&!g.marks.some(m=>m.kind==='past')||!g.movesLeft))){

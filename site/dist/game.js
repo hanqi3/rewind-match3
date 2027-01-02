@@ -12,7 +12,7 @@ function create(id,seed=Date.now()){
   const level=L[id-1];
   const g={level,seed,need:{...level.need},score:0,sand:level.sand,movesLeft:level.moves,
     crystalMask:new Set(level.crystals.map(p=>p.r*8+p.c)),vineMask:new Set((level.vines||[]).map(p=>p.r*8+p.c)),stats:{maxChain:0},tools:{...level.tools,hammer:1},
-    schema:6,marks:level.marks.map(m=>({...m})),beats:0,bestEcho:0,toolsUsed:0,rewinds:0,freeze:0,echoLeft:level.echoGoal,echo:null,refill:0,echoTotal:0};
+    revision:79,regrowth:{},anchorDone:!level.anchorGoal,schema:6,marks:level.marks.map(m=>({...m})),beats:0,bestEcho:0,toolsUsed:0,rewinds:0,freeze:0,echoLeft:level.echoGoal,echo:null,refill:0,echoTotal:0};
   g.cells=C.generateCells(level,()=>random(g));
   for(const {i,kind,dir} of level.boosts)Object.assign(g.cells[i],{special:kind,dir});
   // Leave a horizontal four in reach of the first swipe.
@@ -28,7 +28,7 @@ function create(id,seed=Date.now()){
 }
 function snapshot(g){
  const {score,movesLeft,refill,sand,seed,freeze,echoLeft,echoTotal,rewinds,bestEcho,synced,beats,doubleEcho,toolsUsed,freeAnchor}=g;
- return {score,movesLeft,refill,sand,seed,freeze,echoLeft,echoTotal,rewinds,bestEcho,synced,beats,doubleEcho,toolsUsed,freeAnchor,
+ return {regrowth:{...g.regrowth},anchorDone:g.anchorDone,score,movesLeft,refill,sand,seed,freeze,echoLeft,echoTotal,rewinds,bestEcho,synced,beats,doubleEcho,toolsUsed,freeAnchor,
   marks:g.marks.map(m=>({...m})),need:{...g.need},cells:g.cells.map(c=>({...c})),crystalMask:new Set(g.crystalMask),vineMask:new Set(g.vineMask||[]),tools:{...g.tools}};
 }
 function anchor(g){
@@ -39,7 +39,8 @@ function anchor(g){
 }
 function recall(g){
  if(!g.anchor?.age)return false;
- Object.assign(g,g.anchor.state,{previous:null,anchor:null,record:null,echo:null,lastKey:null});return true
+ const age=g.anchor.age;
+ Object.assign(g,g.anchor.state,{previous:null,anchor:null,record:null,echo:null,lastKey:null,shade:null});if(age>=2)g.anchorDone=true;return true
 }
 function stasis(g){
  if(g.sand<3||g.freeze||!g.movesLeft||g.echo)return false;
@@ -50,6 +51,7 @@ function rewind(g){
  if(!g.previous||!g.sand||g.freeze>0)return false;
  const sand=g.sand-1,echo=g.record?.length?[...g.record]:null;
  const age=g.previous.anchorAge;
+ g.shade=echo?g.trace:null;g.trace=null;
  Object.assign(g,g.previous,{previous:null,sand,echo,record:null});
  if(g.anchor)g.anchor.age=age;
  g.rewinds++;
@@ -57,7 +59,7 @@ function rewind(g){
 }
 function tickMarks(g,removed,echo,first){
  const hits=new Set(removed),pair=g.marks.find(m=>m.kind==='past'),now=g.marks.find(m=>m.kind==='now');
- if(first&&now&&g.echo?.includes(pair.i)&&hits.has(now.i)){
+ if(first&&now&&g.echo?.includes(pair.i)&&hits.has(now.i)&&(!g.level.paradox||(!g.echo.includes(now.i)&&!hits.has(pair.i)))){
   pair.hp=now.hp=0;g.synced=true;
  }
  for(const m of g.marks){
@@ -69,7 +71,7 @@ function tickMarks(g,removed,echo,first){
  g.marks=g.marks.filter(m=>m.hp>0);
 }
 const locks=g=>g.cells.filter(c=>c.lockHP>0).length;
-const won=g=>!g.marks.length&&!g.echoLeft&&g.score>=g.level.target&&!locks(g)&&!g.crystalMask.size&&!(g.vineMask&&g.vineMask.size)&&!Object.values(g.need).some(Boolean);
+const won=g=>g.anchorDone!==false&&!g.marks.length&&!g.echoLeft&&g.score>=g.level.target&&!locks(g)&&!g.crystalMask.size&&!(g.vineMask&&g.vineMask.size)&&!Object.values(g.need).some(Boolean);
 function shuffle(g){
   const slots=g.cells.map((c,i)=>C.isColor(c)?i:-1).filter(i=>i>=0);
   for(let n=0;n<160;n++){
@@ -123,11 +125,15 @@ function options(g){
       }
     }
   }
+  if(g.level.paradox){
+    const a=g.marks.find(m=>m.kind==='past'),b=g.marks.find(m=>m.kind==='now');
+    if(a&&b)for(const m of results)if(m.hits?.includes(a.i)&&m.hits.includes(b.i))m.value-=900
+  }
   return results.sort((a,b)=>b.value-a.value);
 }
 // Each frame keeps cell identity. The renderer animates only actual displacements.
 function frame(g){
-  return {marks:g.marks.map(m=>({...m})),echo:g.echo,echoLeft:g.echoLeft,cells:g.cells.map(c=>c.lockHP?{...c}:c),ice:[...g.crystalMask],vines:[...(g.vineMask||[])],need:{...g.need},locks:locks(g),score:g.score,movesLeft:g.movesLeft,sand:g.sand};
+  return {anchorDone:g.anchorDone,marks:g.marks.map(m=>({...m})),echo:g.echo,echoLeft:g.echoLeft,cells:g.cells.map(c=>c.lockHP?{...c}:c),ice:[...g.crystalMask],vines:[...(g.vineMask||[])],need:{...g.need},locks:locks(g),score:g.score,movesLeft:g.movesLeft,sand:g.sand};
 }
 function turn(g,a,b=a,tool=null,animate=true){
   const cells=g.cells,ca=cells[a],cb=cells[b],rand=()=>random(g);
@@ -177,6 +183,10 @@ function turn(g,a,b=a,tool=null,animate=true){
   g.record=null;
   let replays=playback?(g.doubleEcho?2:1):0;
   if(playback)g.doubleEcho=false;
+  g.trace=null;
+  const shadow=playback&&g.shade;
+  g.shade=null;
+  let resonance=false;
   const initial=animate?frame(g):null;
   let chain=0,expired=[],ticked=!!tool||frozen;
   while(true){
@@ -191,14 +201,31 @@ function turn(g,a,b=a,tool=null,animate=true){
       info=C.analyze(cells);
       if(!info)break;
     }
-    const res=C.expandBlast(g,info?[...info.clearSet]:seeds,opts,rand);
+    let res=C.expandBlast(g,info?[...info.clearSet]:seeds,opts,rand);
+    if(!chain&&g.previous&&!g.daily&&!g.study&&g.level.id>6){
+      const i=[...res.activated].find(i=>cells[i]?.special);
+      if(i!=null)g.trace={i,kind:cells[i].special,dir:cells[i].dir}
+    }
+    if(!chain&&shadow&&!label&&res.toClear.has(shadow.i)){
+      const j=[...res.activated].find(i=>i!==shadow.i&&cells[i]?.special);
+      if(j!=null){
+        const k=shadow.i,old=cells[k];
+        cells[k]={...old,special:shadow.kind,dir:shadow.dir};
+        label=C.comboPlan(g,k,j,rand);
+        res=C.expandBlast(g,[...res.toClear,...label.seeds],label.opts,rand);
+        cells[k]=old;resonance=true;
+      }
+    }
     if([...res.toClear].some(i=>cells[i].cracked))freeze=true;
     const out=C.applyWave(g,info,res,++chain,chain===1?label:null,rand);
     if(chain===1&&g.previous)g.record=out.removable;
     totalMade+=out.spawns.length;clears+=out.removable.length;
     for(const sp of out.spawns)born.push(sp.special);
     tickMarks(g,out.removable,echoWave,chain===1);
-    for(const i of out.removable)if(g.vineMask instanceof Set)g.vineMask.delete(i);
+    for(const i of out.removable){
+      if(g.vineMask?.delete(i)&&g.revision>=79&&!echoWave&&!tool&&!res.activated.size)g.regrowth[i]=g.beats+3;
+      if(echoWave||tool||res.activated.size)delete g.regrowth?.[i]
+    }
     if(echoWave){
       g.bestEcho=Math.max(g.bestEcho||0,playback.length);
       g.echoLeft=Math.max(0,(g.echoLeft||0)-playback.length);
@@ -209,6 +236,8 @@ function turn(g,a,b=a,tool=null,animate=true){
     if(chain>100)throw Error('Cascade limit');
   }
   // Recover even on boards with no four-of-a-kind. No credit for a shuffle.
+  for(const [i,n] of Object.entries(g.regrowth||{}))if(g.beats>=n){g.vineMask.add(+i);delete g.regrowth[i]}
+  if(g.blitz&&playback)g.score+=Math.round((g.score-snap.score)*.5);
   if(g.sand)g.refill=0;
   else if(!tool && (g.refill=(g.refill||0)+1)>=3){g.sand=1;g.refill=0}
   if(freeze&&!g.daily)g.freeze=Math.max(2,g.freeze);
@@ -216,7 +245,7 @@ function turn(g,a,b=a,tool=null,animate=true){
   if(frozen||g.freeze){g.previous=null;g.record=null}
   const shuffled=!won(g)&&!C.hasMove(cells);
   if(shuffled)shuffle(g);
-  return {waves,initial,repeat,clears,totalMade,born,echoed:playback?.length||0,expired,shuffled,freeze,label:label?.title,chain};
+  return {resonance,waves,initial,repeat,clears,totalMade,born,echoed:playback?.length||0,expired,shuffled,freeze,label:label?.title,chain};
 }
 // Resolve only the first blast on a private random stream. A preview must never spend a move.
 function aim(g,i){

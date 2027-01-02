@@ -455,11 +455,43 @@
         else need[(p+c)%6]=7+c+Math.round(tier*1.5);
       }
       const echoGoal=id<=6?[8,15,6,6,20,0][i]:[2,5,9].includes(p)?0:Math.min(20,3+Math.floor(c*.7)+tier*2);
-      const moves=id<=6?[11,12,14,13,14,16][i]:[23,23,20,17,15,17][tier]+Math.floor(c*.52)+(marks.length?2:0)+(holes.length>=7?2:0)+(c>=9?3:0)-(c<=5&&[4,10].includes(p)?5:0)-(p===8?(c>=8?6:2):0)-(p===10&&c>=8?5:0)+([64,94].includes(id)?3:0)+(vines.length?3:0);
-      const sand=id===1?1:tier>=3||marks.length?3:2;
+      // Vary the opening independently of the random drop stream.
+      let route='classic';
+      const first=marks.find(m=>m.kind==='past'||m.kind==='rift'), second=marks.find(m=>m.kind==='now');
+      const paradox=twins&&[34,48,64,71,84,98].includes(id);
+      const anchorGoal=[32,42,55,65,75,95].includes(id);
+      if(first&&id>12&&id!==21){
+        const r=boosts[0], y=r.i>>3;
+        if(!second&&[13,16,33,37,43,56,67,77,87,97].includes(id)){
+          route='craft';boosts.shift()
+        }else if(!second){
+          route='column';r.dir='v';
+          const k=candidates.find(i=>Math.abs(i%8-r.i%8)===1&&candidates.includes(r.i+(i%8-r.i%8)))??candidates.find(i=>i%8===r.i%8);
+          if(k!=null)first.i=k;else r.dir='h'
+        }else if(paradox||p===8||[80,100].includes(id)){
+          route='split';
+          const k=candidates.find(i=>i%8===second.i%8&&(i>>3)!==y-1);
+          if(k!=null){booster(k,'rocket','v');const dest=candidates.find(i=>i%8===k%8&&(i>>3)!==y+1&&(i>>3)!==y-1);if(dest!=null)second.i=dest}
+          else [first.i,second.i]=[second.i,first.i]
+        }else if(p===10||p===1){
+          route='reverse';[first.i,second.i]=[second.i,first.i]
+        }else{
+          route='cross';r.dir='v';
+          first.i=r.i-8;second.i=r.i+8;
+          // Arrange the clocks on two separate columns for a sideways swap.
+          const left=candidates.find(i=>i%8===r.i%8-1),right=candidates.find(i=>i%8===r.i%8+1);
+          if(left!=null&&right!=null&&[r.i-1,r.i+1].every(j=>candidates.includes(j))){
+            first.i=left;second.i=right
+          }else{r.dir='h';[first.i,second.i]=[second.i,first.i];route='reverse'}
+        }
+      }
+      if(id===7){booster(candidates.find(j=>candidates.includes(j+2)&&j%8===2&&j>15),'rocket','v');booster(boosts[0].i+2,'rocket','h')}
+      if(id===62)for(const cell of crystals)if(cell.c===7){cell.c--;cell.r+=cell.r===0?1:-1}
+      const moves=id<=6?[11,12,14,13,14,16][i]:[23,23,20,17,15,17][tier]+Math.floor(c*.52)+(marks.length?2:0)+(holes.length>=7?2:0)+(c>=9?3:0)-(c<=5&&[4,10].includes(p)?5:0)-(p===8?(c>=8?6:2):0)-(p===10&&c>=8?5:0)+([64,94].includes(id)?3:0)+(vines.length?3:0)+(id===8?2:0)-([48,64,78,98].includes(id)?3:0)+(anchorGoal?2:0)+(route==='craft'?2:0)+(paradox?2:0)+([80,90,100].includes(id)?3:0);
+      const sand=id===1?1:anchorGoal?4:tier>=3||marks.length?3:2;
       const star3=Math.max(2,Math.round(moves*.24));
       const task=twins?'同步双钟且不用工具':echoGoal?'单次回响至少 '+Math.min(8,echoGoal)+' 格':'不用辅助工具';
-      return {id,chapter:c,pos:p,name:themes[c-1].split(' ')[p-1],chapterName:ch.name,chapterTitle:ch.title,shape,holes,ports,marks,boosts,
+      return {route,paradox,anchorGoal,id,chapter:c,pos:p,name:themes[c-1].split(' ')[p-1],chapterName:ch.name,chapterTitle:ch.title,shape,holes,ports,marks,boosts,
         locks,crystals,vines,vineCount:vines.length,need,sand,echoGoal,moves,task,star3,star2:star3,tier,diff,target,
         difficulty:Math.round(100*(.25*Math.min(1,(30-moves+2*c)/24)+.20*Math.min(1,(locks.length+marks.length*2)/10)+.15*Math.min(1,(crystals.length+(target/2000||Object.values(need)[0]/5||0))/12)+.15*holes.length/14+.15*Math.min(1,(marks.length*4+echoGoal)/20)+.1*Math.min(1,(6+tier+c/2)/16))),
         crystalCount:crystals.length,lockCount:locks.length,timedLocks:locks.filter(l=>l.timer).length,

@@ -18,7 +18,7 @@ const paints=[
 const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 const E=(x,y,rx,ry,c,a='')=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="'+c+'" '+a+'/>';
 const S=(x,y,r=5,c='#fffbd1')=>`<g transform="translate(${x} ${y}) scale(${r/10})"><path class="ca-spark" fill="${c}" d="M0-12Q1-1 9 0Q1 1 0 12Q-1 1-9 0Q-1-1 0-12"/></g>`;
-function render({parts=[],era=1,chapter=1,mail=false,preview=false}={}){
+function render({looks=[],parts=[],era=1,chapter=1,mail=false,preview=false}={}){
  const [flora,fountain,lights,balloon,house]=parts;
  const ch=Math.max(1,Math.min(10,Math.round(+chapter)||1));
  const [petal,berry,tile,ink]=paints[ch-1];
@@ -114,7 +114,8 @@ function render({parts=[],era=1,chapter=1,mail=false,preview=false}={}){
  const pennants=lights&&ch>1?[-1,1].map(d=>`<g transform="translate(840 510) scale(${d} 1)">
  <path d="M38 2H59V68L49 59L38 68Z" stroke="#ffe494" stroke-width="2.5" fill="${roof}"/>
  ${S(48.5,28,8,'#fff3a2')}</g>`).join(''):'';
- const world=`<svg class="ca-world" aria-hidden="true" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice">${defs}${clouds}${balloon?aerostat:''}${clock}${future}${lights?windows+strings+pennants:''}${fountain?basin:''}${house?cottage:''}${flora?buds:''}</svg>`;
+ const style=(k,content)=>'<g style="filter:hue-rotate('+([0,95,222][looks[k]]||0)+'deg) saturate('+(looks[k]?1.35:1)+')" transform="translate(836 570) scale('+([1,1.05,.93][looks[k]]||1)+') translate(-836 -570)">'+content+'</g>';
+ const world=`<svg class="ca-world" aria-hidden="true" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice">${defs}${clouds}${balloon?style(3,aerostat):''}${clock}${future}${lights?style(2,windows+strings+pennants):''}${fountain?style(1,basin):''}${house?style(4,cottage):''}${flora?style(0,buds):''}</svg>`;
  const side=d=>`<g transform="scale(${d} 1)">
    <g class="ca-flap">
     <path d="M25-6C50-30 65-38 56-12Q67-5 52 7Q54 22 30 21Z" fill="${ref('feather')}" stroke="#753f54" stroke-width="2.3"/>
