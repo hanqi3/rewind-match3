@@ -7,6 +7,12 @@ const dir = __dirname;
 const read = (name) => fs.readFileSync(path.join(dir, name), 'utf8');
 
 let html = read('index.html');
+if (/\?v=\d+/.test(html)) {
+  console.error('此脚本已过时：入口已迁移到 site/dist 的带版本号多文件资源。');
+  console.error('如需单文件版，请基于 site/dist/index.html 重写内联逻辑后再运行。');
+  process.exit(1);
+}
+
 const css = read('style.css');
 const js = read('game.js');
 

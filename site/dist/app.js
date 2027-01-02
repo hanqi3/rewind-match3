@@ -164,35 +164,56 @@ function guide(){
  const rows=[[6,'直线四连','横向或纵向清除一整排'],[7,'T 形或 L 形','炸开周围 5 × 5 区域'],[8,'同色 2 × 2 方块','飞向目标，消除周围 3 × 3 区域'],[9,'直线五连','与普通棋子交换，清除该颜色'],[10,'时之砂 · 倒带','光球得 2 粒，其他道具或组合得 1 粒，最多 6 粒。没有砂时，走 3 步补 1 粒。花 1 粒退回上一手，取回步数和棋子。'],[10,'紫格 · 时光回响','倒带会记住上一手第一波清掉的位置。改走另一手，连锁结束后，紫格会额外消除。目标按回响格数累计。回响这手不能再倒带。'],[15,'冻结','消除裂纹可获得 2 次免费交换，期间交换不耗步，也不能倒带。'],[15,'冰晶','消除冰晶上的棋子即可收集'],[11,'时间锁','消除相邻棋子破锁，红色倒计时结束后变为裂纹。']];
  show('guide','玩法手册',`${!g?.practice&&!g?.study?`<button class="primary try" data-act="study-1">练习时之砂</button><div class="shortcuts">${['火箭','炸弹','螺旋桨','光球','组合','冻结'].map((s,i)=>'<button data-act="study-'+(i+1)+'">'+s+'</button>').join('')}</div>`:''}${!g?.practice&&!g?.study?'<button class="primary try" data-act="practice">试用特殊棋子</button>':''}<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${Object.keys(featureText).filter(x=>x!=='now').map(infoRow).join('')}${btn('close','知道了')}`)
 }
-function goalHTML(f){
+// 目标栏结构化描述：稳定 key 用于节点复用（结构不变时只更新数字，不打断完成动画）。
+function goalItems(f){
+ const items=[];
+ const add=(key,cls,aria,html,text,done)=>items.push({key,cls,aria,html,text:text==null?null:String(text),done:!!done});
+ for(const m of f.marks)add('mark:'+m.kind+':'+m.i,'symbol',featureText[m.kind][0],medal(m.kind)+'<b>'+m.hp+'</b>',m.hp,false);
+ if(g.blitz){add('blitz','','限时冲分','<span>限时冲分</span>',null,false);return items}
+ else if(g.infinite){add('stage','','无尽进度','第 '+g.stage+' 段<br>目标 '+g.next+' 分',null,false);return items}
+ if(g.level.echoGoal&&f.echoLeft!=null)add('echo','echoGoal','还需回响 '+f.echoLeft+' 格','<span>回响</span><b>'+(f.echoLeft||'✓')+'</b>',f.echoLeft||'✓',!f.echoLeft);
+ if(g.level.vineCount)add('vine','vineGoal','还需清除 '+f.vines.length+' 处藤蔓',medal('vine')+'<b>'+(f.vines.length||'✓')+'</b>',f.vines.length||'✓',!f.vines.length);
  const list=Object.entries(f.need);
- if(g.blitz)return '<div class="goal"><span>限时冲分</span></div>';
  if(g.level.crystalCount)list.push([15,f.ice.length]);
  if(g.level.lockCount)list.push([11,f.locks]);
- if(g.infinite)return '<div>第 '+g.stage+' 段<br>目标 '+g.next+' 分</div>';
  if(g.level.target)list.unshift([14,Math.max(0,g.level.target-f.score)]);
- const echo=g.level.echoGoal&&f.echoLeft!=null?`<div class="goal echoGoal ${f.echoLeft?'':'done'}" aria-label="还需回响 ${f.echoLeft} 格"><span>回响</span><b>${f.echoLeft||'✓'}</b></div>`:'';
- const vine=g.level.vineCount?`<div class="goal vineGoal ${f.vines.length?'':'done'}" aria-label="还需清除 ${f.vines.length} 处藤蔓">${medal('vine')}<b>${f.vines.length||'✓'}</b></div>`:'';
- const extra=f.marks.map(m=>'<div class="goal symbol" aria-label="'+featureText[m.kind][0]+'">'+medal(m.kind)+'<b>'+m.hp+'</b></div>').join('');
- return extra+echo+vine+list.map(([id,count])=>`<div class="goal ${id===14?"pointsLeft":""} ${count?'':'done'}">${id===14?'<span>还差</span>':gem(id)}<b>${count||'✓'}</b></div>`).join('');
+ for(const [id,count] of list)add(id===14?'target':id===15?'ice':id===11?'lock':'need:'+id,id===14?'pointsLeft':'',id===14?'还差 '+count+' 分':'',(id===14?'<span>还差</span>':gem(id))+'<b>'+(count||'✓')+'</b>',count||'✓',!count);
+ return items;
 }
+const goalWrap=i=>'<div class="goal '+i.cls+(i.done?' done':'')+'"'+(i.key?' data-goal="'+i.key+'"':'')+(i.aria?' aria-label="'+i.aria+'"':'')+'>'+i.html+'</div>';
+function goalHTML(f){return goalItems(f).map(goalWrap).join('')}
 const tools=[['undo','时之砂倒带',10],['hammer','锤子',12],['row','清行',6],['col','清列',6],['shuffle','洗牌',13]];
 let lastHud={score:null,moves:null,done:new Set()};
 function hud(f=R.frame(g)){
  if(g.practice)return;
  if(g.daily)return dailyHud();
  if(!g.study)timeBar();
- const goals=$('.goals');goals.innerHTML=goalHTML(f);const count=goals.children.length;goals.className='goals'+(count>=5?' dense'+(count<=6?' few':''):'');
+ const goals=$('.goals');
+ const items=goalItems(f);
+ (window.__t=window.__t||[]).push('hud items='+items.length);
+ // 结构未变时复用既有节点：只改数字与 done 态，完成动画不被相邻波次的刷新打断。
+ const have=[...goals.children].map(el=>el.dataset.goal);
+ const same=have.length===items.length&&items.every((it,i)=>it.key===have[i]);
+ if(same){
+   items.forEach((it,i)=>{
+     const el=goals.children[i];
+     if(it.text!=null){const b=el.querySelector('b');if(b&&b.textContent!==it.text)b.textContent=it.text}
+     el.classList.toggle('done',it.done);
+   });
+ }else goals.innerHTML=items.map(goalWrap).join('');
+ const count=goals.children.length;goals.className='goals'+(count>=5?' dense'+(count<=6?' few':''):'');
  if(g.blitz){$('.moves label').textContent='剩余时间';$('.moves b').textContent=g.blitz.left+'s';$('.moves').classList.toggle('low',g.blitz.left<=15)}
  else{$('.moves b').textContent=f.movesLeft;$('.moves').classList.toggle('low',f.movesLeft<=5)}
  $('.score b').textContent=f.score;
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
    if(lastHud.score!=null&&f.score>lastHud.score)$('.score b').animate([{scale:1.22},{scale:1}],{duration:180,easing:'ease-out'});
    if(lastHud.moves!=null&&f.movesLeft<lastHud.moves)$('.moves b').animate([{scale:1.25,offset:.2},{scale:1}],{duration:200,easing:'ease-out'});
-   const items=[...goals.children];
-   const nowDone=new Set(items.map((el,i)=>el.classList.contains('done')?i:-1).filter(i=>i>=0));
-   for(const i of nowDone)if(!lastHud.done.has(i))items[i]?.animate([{scale:1.35,filter:'brightness(1.6)'},{scale:1,filter:'none'}],{duration:320,easing:'cubic-bezier(.22,1.36,.45,1)'});
-   lastHud={score:f.score,moves:f.movesLeft,done:nowDone};
+   const doneKeys=new Set([...goals.children].filter(el=>el.classList.contains('done')).map(el=>el.dataset.goal));
+   for(const key of doneKeys)if(!lastHud.done.has(key)){
+     const el=goals.querySelector('[data-goal="'+key+'"]');
+     el?.animate([{scale:1.35,filter:'brightness(1.6)'},{scale:1,filter:'none'}],{duration:320,easing:'cubic-bezier(.22,1.36,.45,1)'});
+   }
+   lastHud={score:f.score,moves:f.movesLeft,done:doneKeys};
  }
  for(const [k] of tools){
    const el=$('[data-act="'+k+'"]'),undo=k==='undo';
@@ -571,6 +592,7 @@ function fireworks(w,f){
 }
 async function move(a,b,mode=null){
  if(busy||modal)return;
+ if(g&&g.blitz&&g.blitz.expired)return;
  if(g.cells[a]?.hole||g.cells[b]?.hole){draw();hintLater();return}
  if(g.daily?.ready){draw();hintLater();toast('点亮起的沙漏倒带');return}
  if(T.step(g)&&(!T.accept(g,a,b)||mode)){chosen=null;draw();hintLater();toast(T.step(g)[0]==='undo'?'点下方发光的沙漏':'请沿箭头滑动');return}
@@ -625,6 +647,12 @@ async function move(a,b,mode=null){
  if(g.study&&!T.step(g)){queued=null;caughtPause=false;finishStudy();return}
  if(g.practice){g.movesLeft=999;g.freeze=0;caughtPause=false;queued=null;hintLater();return}
  if(g.infinite&&checkEndless())return;
+ if(g.blitz){
+   if(g.blitz.expired||g.blitz.left<=0){g.blitz.expired=false;g.blitz.ended=true;stopBlitzTimer();blitzEnd();return}
+   hintLater();
+   if(queued){const q=queued;queued=null;if(performance.now()-q.time<500)move(q.a,q.b)}
+   return
+ }
  if(!g.infinite&&(R.won(g)||(!g.movesLeft&&!g.freeze))){queued=null;caughtPause=false;end(R.won(g));return}
  if(caughtPause){caughtPause=false;settings();return}
  hintLater();

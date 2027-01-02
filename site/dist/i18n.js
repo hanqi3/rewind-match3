@@ -52,7 +52,7 @@ const DICT={
 "时空传送门":"Time Portal","落子经过蓝色入口，会从对侧出口继续下落。":"A gem falling into a blue entrance drops out of the exit on the opposite side.",
 "时间锚点":"Time Anchor","花 2 粒砂存下此刻。接下来 3 手内都可返回，超时自动消失。":"Spend 2 sand to save this moment. You can return within the next 3 moves; it fades on timeout.",
 "时间凝滞":"Time Stasis","花 3 粒砂，接下来 2 次有效交换不扣步数。消掉裂纹也能触发。":"Spend 3 sand: the next 2 valid swaps cost no moves. Clearing a crack also triggers it.",
-"每日来信":"Daily Letter","无尽时空":"Endless","修复庭院":"Restore Courtyard","道具铺":"Shop","收藏信件":"Letter Archive","神秘来信":"Mystery Letter","小雪鸮今天的委托":"Today's task from the little owl",
+"每日来信":"Daily Letter","无尽时空":"Endless","修复庭院":"Courtyard","道具铺":"Shop","收藏信件":"Letter Archive","神秘来信":"Mystery Letter","小雪鸮今天的委托":"Today's task from the little owl",
 "主线进度":"Story progress","修复时光":"Restore moments","过去":"Past","现在":"Present","未来预览":"Future preview","已修复":"Restored","查看相册":"Open album","查看相册":"Open album",
 "两座时钟在同一刻响起。你让过去赶上了现在。":"Two clocks chimed at once. You let the past catch up with the present.",
 "你沿着锚点回来，试出了另一条路。":"You followed the anchor back and found another way.",

@@ -211,11 +211,24 @@ function blitzIntro(){
 function startBlitz(){
  const s=R.makeModeState('blitz');boot(2,s);
  sfx('win');toast('时光竞速 · 120 秒');
- blitzTimer=setInterval(()=>{
-   if(!g||!g.blitz)return stopBlitzTimer();
-   if(modal||document.hidden)return;
-   if(--g.blitz.left<=0){g.blitz.left=0;stopBlitzTimer();hud();blitzEnd()}else hud();
- },1000);
+ // 计时基于真实时钟差值（endsAt），暂停/卡顿只推迟终点，不偷走秒数。
+ g.blitz.endsAt=Date.now()+g.blitz.total*1000;g.blitz.pausedAt=0;g.blitz.ended=false;g.blitz.expired=false;
+ blitzTimer=setInterval(blitzTick,250);
+}
+function blitzTick(){
+ if(!g||!g.blitz)return stopBlitzTimer();
+ const now=Date.now();
+ if(modal||document.hidden){if(!g.blitz.pausedAt)g.blitz.pausedAt=now;return}
+ if(g.blitz.pausedAt){g.blitz.endsAt+=now-g.blitz.pausedAt;g.blitz.pausedAt=0}
+ const left=Math.max(0,Math.ceil((g.blitz.endsAt-now)/1000));
+ if(left!==g.blitz.left){g.blitz.left=left;hud()}
+ if(left<=0){stopBlitzTimer();endBlitzWhenSettled()}
+}
+// 时间归零时若连锁还在播放（busy），标记 expired 并等当前一手结算完再统一收尾。
+function endBlitzWhenSettled(){
+ if(!g||!g.blitz||g.blitz.ended)return;
+ if(busy){g.blitz.expired=true;return}
+ g.blitz.ended=true;blitzEnd();
 }
 function blitzEnd(){
  const best=g.score>(P.blitzBest||0);
