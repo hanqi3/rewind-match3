@@ -149,7 +149,20 @@ const DICT={
 "倒带取回了火箭和步数，再用回响多清了一行。":"Rewind returned the Rocket and the moves, and the echo cleared one more row.",
 "试试在正式关卡里换一种走法。":"Try a different move in a story level.",
 "返回原对局":"Back to your run",
-"回到庭院":"Back to Courtyard"
+"回到庭院":"Back to Courtyard",
+"时之苔":"Time Moss",
+"藤蔓缠住的格子。在苔上完成消除即可割除，回响与道具同样有效。全部割除才能通关。":"Vines wrap around tiles. Clear gems on a mossy tile to cut it — echoes and specials work too. Cut them all to win.",
+"在缠着藤蔓的格子上消除，割除时之苔":"Clear gems on a mossy tile to cut the vine",
+"时光竞速":"Blitz",
+"120 秒内不限步数，放开手脚冲高分。合成道具、组合技和时光回响照常有效。":"120 seconds, no move limit — chase the biggest score you can. Specials, combos and echoes all count.",
+"时间结束立即结算，主线进度不受影响。":"The run settles when time ends; your story progress is untouched.",
+"时间到！":"Time's up!",
+"新纪录！":"New record!",
+"再来一局":"Play again",
+"藤蔓":"Vines",
+"限时冲分":"Score rush",
+"剩余时间":"Time left",
+"竞速":"Blitz"
 };
 
 const RULES=[
@@ -283,7 +296,15 @@ const RULES=[
 [/^已找回 (\d+) \/ 10 段记忆$/,'$1/10 memories found'],
 [/^本章已获得 (\d+) \/ 30 颗星$/,'$1 / 30 stars this chapter'],
 [/^(\d+) 颗星$/,'$1 stars'],
-[/^剩余 (\d+) 星$/,'$1 stars left']
+[/^剩余 (\d+) 星$/,'$1 stars left'],
+[/^还需清除 (\d+) 处藤蔓$/,'Vines left: $1'],
+[/^还剩 (\d+) 处藤蔓 · 在苔上消除即可割除$/,'$1 vines left · clear gems on moss to cut them'],
+[/^最高 (\d+) 分$/,'Best $1 pts'],
+[/^历史最高 (\d+) 分$/,'Best: $1 pts'],
+[/^时光竞速 · (\d+) 秒$/,'Blitz · $1 seconds'],
+[/^剩余时间 (\d+) 秒$/,'$1 seconds left'],
+[/^(\d+) 连锁 · 回响 (\d+) 格$/,'$1 chain · $2 echo tiles'],
+[/^不限步数 · (\d+) 秒内冲到最高分$/,'No move limit · reach the top score in $1 seconds']
 ];
 
 function tr(text){

@@ -194,7 +194,26 @@
         +circ(50,30,11,'gold','#a8340d',2.5)
         +jewel(50,29,7,'red')+shine(26,13,10)+shine(77,67,7);
     }
-    const make = {anchor,stasis,rift,past:()=>clock(true),now:()=>clock(false),seal,pump,portal,endless,restore,stamp,gift};
+    function vine() {
+      const curl='M64 84Q40 84 36 64Q33 46 48 42Q60 39 62 50Q63 58 54 59Q48 60 47 54';
+      return bevel('M16 86Q8 62 24 42Q40 22 64 26Q86 30 90 52Q93 72 74 80Q52 88 30 86Z','leaf','#0b6b33','#094224')
+        +line('M30 82Q22 62 34 46Q44 34 58 36','#2fae57',5)
+        +line(curl,'#0e7a3d',6.5)+line(curl,'#9dff6a',3)
+        +ar(3,i=>bevel('M'+(26+i*18)+' '+(80-i*16)+'q7 -13 18 -9q-2 11 -18 9','leaf','#0b6b33','#094224'))
+        +jewel(70,40,6,'leaf')+shine(32,38,8)+shine(76,66,7);
+    }
+    function blitz() {
+      const bolt='M56 10L28 52H45L37 90L74 42H53L63 10Z';
+      return translate(0,2,circ(50,50,43,'#712716','#8a3c1d',4))
+        +circ(50,50,43,'gold','#b34908',3)
+        +gloss('M18 44A33 33 0 0 1 62 22Q36 26 22 52Z')
+        +bevel(bolt,'gold','#b34908','#7d2a06')
+        +line('M16 30Q30 20 46 24','#fff9c9',3)
+        +line('M12 48Q24 44 34 46','#fff9c9',2.5)
+        +line('M84 62Q76 72 66 74','#fff9c9',2.5)
+        +shine(28,26,9)+shine(72,70,8);
+    }
+    const make = {anchor,stasis,rift,past:()=>clock(true),now:()=>clock(false),seal,pump,portal,endless,restore,stamp,gift,vine,blitz};
     if (!Object.hasOwn(make,kind)) return '';
     const art=make[kind]();
     return '<svg class="jewel" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" stroke-linejoin="round" stroke-linecap="round"><defs>'+Array.from(defs.values()).join('')+'</defs>'+art+'</svg>';

@@ -156,7 +156,8 @@ h2{font-size:26px;letter-spacing:.06em;margin:5px 0 15px;text-shadow:var(--strok
 .points{font-size:28px}.reward{display:flex;align-items:center;justify-content:center;gap:7px;margin:6px auto;color:#bd590b;font-size:22px}
 .missed{margin:18px auto}.missed .done{color:green}.paper button img{width:28px;height:28px;margin:0 6px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
-.low b{color:#ffc7ab;text-shadow:0 2px 0 #ad2224,0 0 8px #ff5656}
+.low b{color:#ffc7ab;text-shadow:0 2px 0 #ad2224,0 0 8px #ff5656;animation:beat 1.1s ease-in-out infinite}
+@keyframes beat{0%,100%{transform:scale(1)}14%{transform:scale(1.1)}28%{transform:scale(1)}42%{transform:scale(1.06)}}
 @container game (max-aspect-ratio:11/10){.tasks{min-width:45%}.goal span{font-size:14px}.score b{font-size:15px}.panel .well{padding-inline:3px}.goal{min-width:26px}.moves label{white-space:nowrap}}
 @container game (min-aspect-ratio:11/10) and (max-aspect-ratio:7/5){.panel{padding-inline:6px}.goal img{width:35px}.goal{font-size:17px}.tasks label{font-size:18px}.layout{gap:1.8cqw}.bank{font-size:min(2cqw,22px)}}
 @container game (max-height:600px) and (min-aspect-ratio:11/10){.layout{left:calc(var(--side) + 27px);right:calc(var(--side) + 27px)}.panel{min-width:140px}.bank{font-size:14px}.gamebar{z-index:1}.gamebar .round{width:36px}.goal img{width:28px}.goal,.goal span{font-size:14px}}

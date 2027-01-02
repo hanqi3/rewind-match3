@@ -11,7 +11,7 @@ const flip=(arr,a,b)=>{[arr[a],arr[b]]=[arr[b],arr[a]]};
 function create(id,seed=Date.now()){
   const level=L[id-1];
   const g={level,seed,need:{...level.need},score:0,sand:level.sand,movesLeft:level.moves,
-    crystalMask:new Set(level.crystals.map(p=>p.r*8+p.c)),stats:{maxChain:0},tools:{...level.tools,hammer:1},
+    crystalMask:new Set(level.crystals.map(p=>p.r*8+p.c)),vineMask:new Set((level.vines||[]).map(p=>p.r*8+p.c)),stats:{maxChain:0},tools:{...level.tools,hammer:1},
     schema:6,marks:level.marks.map(m=>({...m})),beats:0,bestEcho:0,toolsUsed:0,rewinds:0,freeze:0,echoLeft:level.echoGoal,echo:null,refill:0,echoTotal:0};
   g.cells=C.generateCells(level,()=>random(g));
   for(const {i,kind,dir} of level.boosts)Object.assign(g.cells[i],{special:kind,dir});
@@ -29,7 +29,7 @@ function create(id,seed=Date.now()){
 function snapshot(g){
  const {score,movesLeft,refill,sand,seed,freeze,echoLeft,echoTotal,rewinds,bestEcho,synced,beats,doubleEcho,toolsUsed,freeAnchor}=g;
  return {score,movesLeft,refill,sand,seed,freeze,echoLeft,echoTotal,rewinds,bestEcho,synced,beats,doubleEcho,toolsUsed,freeAnchor,
-  marks:g.marks.map(m=>({...m})),need:{...g.need},cells:g.cells.map(c=>({...c})),crystalMask:new Set(g.crystalMask),tools:{...g.tools}};
+  marks:g.marks.map(m=>({...m})),need:{...g.need},cells:g.cells.map(c=>({...c})),crystalMask:new Set(g.crystalMask),vineMask:new Set(g.vineMask||[]),tools:{...g.tools}};
 }
 function anchor(g){
  if(g.anchor||g.freeze||g.echo||(!g.freeAnchor&&g.sand<2)||!g.movesLeft)return false;
@@ -69,7 +69,7 @@ function tickMarks(g,removed,echo,first){
  g.marks=g.marks.filter(m=>m.hp>0);
 }
 const locks=g=>g.cells.filter(c=>c.lockHP>0).length;
-const won=g=>!g.marks.length&&!g.echoLeft&&g.score>=g.level.target&&!locks(g)&&!g.crystalMask.size&&!Object.values(g.need).some(Boolean);
+const won=g=>!g.marks.length&&!g.echoLeft&&g.score>=g.level.target&&!locks(g)&&!g.crystalMask.size&&!(g.vineMask&&g.vineMask.size)&&!Object.values(g.need).some(Boolean);
 function shuffle(g){
   const slots=g.cells.map((c,i)=>C.isColor(c)?i:-1).filter(i=>i>=0);
   for(let n=0;n<160;n++){
@@ -104,6 +104,7 @@ function options(g){
         for(const i of info.all){
           if(g.need[cells[i].type])value+=2;
           if(g.crystalMask.has(i))value+=16;
+          if(g.vineMask instanceof Set&&g.vineMask.has(i))value+=8;
           for(const j of [i+1,i-1,i+8,i-8])if(cells[j]?.lockHP&&adjacent(i,j))value+=6;
         }
         results.push({a,b,value,hits:[...info.all]});
@@ -115,6 +116,7 @@ function options(g){
     if(g.echo&&key(m.a,m.b)===g.lastKey)m.value-=500;
     for(const i of m.hits||[]){
       if(g.crystalMask.has(i))m.value+=9;
+      if(g.vineMask instanceof Set&&g.vineMask.has(i))m.value+=8;
       for(const target of g.marks)if(i===target.i){
         if(target.kind==='now'&&g.echo?.includes(g.marks.find(o=>o.kind==='past')?.i))m.value+=600;
         else if(!g.echo&&['rift','past'].includes(target.kind)||target.kind==='pump'||target.kind==='seal')m.value+=125;
@@ -125,7 +127,7 @@ function options(g){
 }
 // Each frame keeps cell identity. The renderer animates only actual displacements.
 function frame(g){
-  return {marks:g.marks.map(m=>({...m})),echo:g.echo,echoLeft:g.echoLeft,cells:g.cells.map(c=>c.lockHP?{...c}:c),ice:[...g.crystalMask],need:{...g.need},locks:locks(g),score:g.score,movesLeft:g.movesLeft,sand:g.sand};
+  return {marks:g.marks.map(m=>({...m})),echo:g.echo,echoLeft:g.echoLeft,cells:g.cells.map(c=>c.lockHP?{...c}:c),ice:[...g.crystalMask],vines:[...(g.vineMask||[])],need:{...g.need},locks:locks(g),score:g.score,movesLeft:g.movesLeft,sand:g.sand};
 }
 function turn(g,a,b=a,tool=null,animate=true){
   const cells=g.cells,ca=cells[a],cb=cells[b],rand=()=>random(g);
@@ -196,6 +198,7 @@ function turn(g,a,b=a,tool=null,animate=true){
     totalMade+=out.spawns.length;clears+=out.removable.length;
     for(const sp of out.spawns)born.push(sp.special);
     tickMarks(g,out.removable,echoWave,chain===1);
+    for(const i of out.removable)if(g.vineMask instanceof Set)g.vineMask.delete(i);
     if(echoWave){
       g.bestEcho=Math.max(g.bestEcho||0,playback.length);
       g.echoLeft=Math.max(0,(g.echoLeft||0)-playback.length);

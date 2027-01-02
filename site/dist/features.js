@@ -9,7 +9,8 @@ const featureText={
  seal:['时间封印','先击碎外壳，下一手再命中内核并倒带，换一手让回响解开封印。'],
  portal:['时空传送门','落子经过蓝色入口，会从对侧出口继续下落。'],
  anchor:['时间锚点','花 2 粒砂存下此刻。接下来 3 手内都可返回，超时自动消失。'],
- stasis:['时间凝滞','花 3 粒砂，接下来 2 次有效交换不扣步数。消掉裂纹也能触发。']
+ stasis:['时间凝滞','花 3 粒砂，接下来 2 次有效交换不扣步数。消掉裂纹也能触发。'],
+ vine:['时之苔','藤蔓缠住的格子。在苔上完成消除即可割除，回响与道具同样有效。全部割除才能通关。']
 };
 const infoRow=k=>`<div class="rule">${medal(k)}<div><b>${featureText[k][0]}</b><br>${featureText[k][1]}</div></div>`;
 const parts=(ch=P.scene)=>P.repairs[ch]||Array(5).fill(false);
@@ -20,6 +21,7 @@ function hub(){
  $('#screen').dataset.era=P.era;
  return scene(P.scene,P.era)+garden()+`<div class="modes">
  <button data-act="quest">${medal('stamp')}<span>每日来信</span>${!q.paid&&q.n>=T.taskList[q.idx][1]?'<em>!</em>':''}</button>
+ <button data-act="blitz">${medal('blitz')}<span>时光竞速</span></button>
  <button data-act="marathon">${medal('endless')}<span>无尽时空</span></button></div>
  <nav class="harbor"><button data-act="restore">${medal('restore')}修复庭院</button><button data-act="shop">${gem(14)}道具铺</button><button data-act="letters">${medal('stamp')}收藏信件</button></nav>`;
 }
@@ -84,7 +86,7 @@ function shop(msg=''){
 function stageIntro(id){
  const l=RWLevels[id-1];
  const lessons={6:'stasis',11:'rift',21:'past',31:'anchor',51:'pump',71:'portal',81:'seal'};
- const cards=[...new Set([lessons[id],l.ports.length&&'portal',...l.marks.map(m=>m.kind!=='now'&&m.kind)])].filter(Boolean);
+ const cards=[...new Set([lessons[id],l.ports.length&&'portal',...l.marks.map(m=>m.kind!=='now'&&m.kind),l.vineCount&&'vine'])].filter(Boolean);
  show('intro','第 '+id+' 关 · '+l.name,`<div class="loot">${l.diff} · ${l.moves} 步</div><p>${l.shape}棋盘　${l.echoGoal?'回响 '+l.echoGoal+' 格':''}</p>
  ${cards.map(infoRow).join('')}<div class="mailItem"><b>三颗星的挑战</b><p>通过关卡　·　剩余 ${l.star3} 步<br>${l.task}</p></div>
  ${P.match?'<p>切换关卡会结束当前对局，保留星星和金币。</p>':''}
@@ -97,8 +99,14 @@ function timeGuide(){
 }
 function timeBar(){
  if(!g||g.practice||g.daily||g.study)return;
- const a=g.anchor,open=g.infinite||g.level.id>=31||P.level>=31||g.freeAnchor,ice=g.infinite||g.level.id>=6||P.level>=6;
  const el=$('.timebar');
+ if(g.blitz){
+   const t=g.blitz.left||0,urgent=t<=15?' urgent':'';
+   el.innerHTML=`<button class="blitzClock${urgent}" aria-label="剩余时间 ${t} 秒">⏱ ${t}s</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice">${medal('stasis')}${g.freeze?'免费 '+g.freeze+' 手':'凝滞 −3'}</button>`;
+   document.body.classList.toggle('frozen',!!g.freeze);
+   return;
+ }
+ const a=g.anchor,open=g.infinite||g.level.id>=31||P.level>=31||g.freeAnchor,ice=g.infinite||g.level.id>=6||P.level>=6;
  el.innerHTML=`<button data-act="pin">${medal('anchor')}${a?'返回 · '+a.age+'/3':open?'锚点 '+(g.freeAnchor?'免费':'−2'):'31 关'}</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice">${medal('stasis')}${g.freeze?'免费 '+g.freeze+' 手':ice?'凝滞 −3':'6 关'}</button>`;
  document.body.classList.toggle('frozen',!!g.freeze);
 }
@@ -134,6 +142,7 @@ function overlay(f){
   t.insertAdjacentHTML('beforeend',`<span class="mark ${m.kind}" aria-hidden="true">${medal(m.kind)}${['seal','pump'].includes(m.kind)?'<b>'+m.hp+'</b>':''}</span>`);
   t.setAttribute('aria-label',featureText[m.kind][0]+t.getAttribute('aria-label'));
  }
+ for(const i of f.vines||[])if(!f.marks.some(m=>m.i===i))tile(i).insertAdjacentHTML('beforeend',`<span class="mark vine" aria-hidden="true">${medal('vine')}</span>`)
  for(const i of g.level.ports)tile(i).insertAdjacentHTML('beforeend',`<span class="mark port">${medal('portal')}</span>`)
 }
 function advice(){
@@ -144,9 +153,10 @@ function advice(){
  if(g.marks.length){
   const m=g.marks[0];return {past:'先击中紫钟，倒带后击中金钟',rift:'击中裂隙后倒带，换一手',pump:'沙漏还需 '+m.hp+' 击 · '+(3-g.beats%3)+' 步后恢复',seal:m.hp===2?'先击中封印，破除外壳':'再次命中封印后倒带，换一手'}[m.kind]
  }
+ if(g.vineMask?.size)return '还剩 '+g.vineMask.size+' 处藤蔓 · 在苔上消除即可割除';
 }
 
-const standard=()=>g&&!g.practice&&!g.study&&!g.daily&&!g.infinite;
+const standard=()=>g&&!g.practice&&!g.study&&!g.daily&&!g.infinite&&!g.blitz;
 function setupStats(){
  historyFrames=[];anchorFrames=[];
  if(!standard()||g.metrics)return;
@@ -187,7 +197,36 @@ function endlessIntro(){
  show('marathon','无尽时空',`<div class="prize">${medal('endless')}</div><h3>最高 ${P.record||0} 分 · ${P.chain||0} 连锁</h3><p>从 20 步开始。每过一段，补 5 步，同时增加时间锁和下段目标。跨段会清除锚点与倒带记录。</p><p>主线存档会保留，离开无尽模式即结算。</p>${btn('run','开始挑战')}`)
 }
 function run(){
- const s=R.create(2);Object.assign(s,{infinite:true,movesLeft:20,need:{},echoLeft:0,next:5000,stage:1,sand:3});s.crystalMask.clear();boot(2,s)
+ const s=R.create(2);Object.assign(s,{infinite:true,movesLeft:20,need:{0:9e9},echoLeft:0,next:5000,stage:1,sand:3});s.crystalMask.clear();boot(2,s)
+}
+/* ---- 时光竞速：120 秒限时冲分，无步数限制，独立计时与最高分 ---- */
+let blitzTimer=null;
+function stopBlitzTimer(){if(blitzTimer){clearInterval(blitzTimer);blitzTimer=null}}
+function blitzIntro(){
+ show('blitz','时光竞速',`<div class="prize">${medal('blitz')}</div><h3>最高 ${P.blitzBest||0} 分</h3>
+ <p>120 秒内不限步数，放开手脚冲高分。合成道具、组合技和时光回响照常有效。</p>
+ <p>时间结束立即结算，主线进度不受影响。</p>
+ ${btn('runBlitz','开始挑战')}${btn('close','返回庭院',true)}`)
+}
+function startBlitz(){
+ const s=R.create(2);
+ Object.assign(s,{blitz:{left:120,total:120},movesLeft:9e9,need:{0:9e9},echoLeft:0,sand:4,score:0});
+ s.crystalMask.clear();boot(2,s);
+ sfx('win');toast('时光竞速 · 120 秒');
+ blitzTimer=setInterval(()=>{
+   if(!g||!g.blitz)return stopBlitzTimer();
+   if(modal||document.hidden)return;
+   if(--g.blitz.left<=0){g.blitz.left=0;stopBlitzTimer();hud();blitzEnd()}else hud();
+ },1000);
+}
+function blitzEnd(){
+ const best=g.score>(P.blitzBest||0);
+ if(best){P.blitzBest=g.score;save()}
+ tune(best?'win':'lose');buzz(best);
+ show('blitzEnd','时间到！',`<div class="points">${g.score} 分</div>
+ ${best?'<p class="success">新纪录！</p>':`<p>历史最高 ${P.blitzBest||0} 分</p>`}
+ <p>${g.stats.maxChain} 连锁 · 回响 ${g.echoTotal||0} 格</p>
+ ${btn('runBlitz','再来一局')}${btn('home','返回庭院',true)}`,null);
 }
 function updateBest(){P.record=Math.max(P.record||0,g.score);P.chain=Math.max(P.chain||0,g.stats.maxChain);save()}
 function checkEndless(){

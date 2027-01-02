@@ -435,6 +435,11 @@
       if(id===94)booster(candidates.find(i=>i%8===marks.find(m=>m.kind==='seal').i%8)??candidates[0],'rocket','v');
       if(id>=31&&p===7&&!boosts.length)booster(candidates[0],'tnt');
       const point=j=>({r:j>>3,c:j%8});
+      // 时之苔：藤蔓缠住的格子，在其上完成消除即割除。首见于「沉睡花园」章节。
+      const vines=[];
+      if([[6,2],[6,9],[9,9],[10,3]].some(([cc,pp])=>cc===c&&pp===p)){
+        for(let k=0;k<(holes.length?3:5);k++)vines.push(point(pick()));
+      }
       const locks=[],crystals=[],need={};
       let target=0;
       if(id<=6){
@@ -450,12 +455,12 @@
         else need[(p+c)%6]=7+c+Math.round(tier*1.5);
       }
       const echoGoal=id<=6?[8,15,6,6,20,0][i]:[2,5,9].includes(p)?0:Math.min(20,3+Math.floor(c*.7)+tier*2);
-      const moves=id<=6?[11,12,14,13,14,16][i]:[23,23,20,17,15,17][tier]+Math.floor(c*.52)+(marks.length?2:0)+(holes.length>=7?2:0)+(c>=9?3:0)-(c<=5&&[4,10].includes(p)?5:0)-(p===8?(c>=8?6:2):0)-(p===10&&c>=8?5:0)+([64,94].includes(id)?3:0);
+      const moves=id<=6?[11,12,14,13,14,16][i]:[23,23,20,17,15,17][tier]+Math.floor(c*.52)+(marks.length?2:0)+(holes.length>=7?2:0)+(c>=9?3:0)-(c<=5&&[4,10].includes(p)?5:0)-(p===8?(c>=8?6:2):0)-(p===10&&c>=8?5:0)+([64,94].includes(id)?3:0)+(vines.length?3:0);
       const sand=id===1?1:tier>=3||marks.length?3:2;
       const star3=Math.max(2,Math.round(moves*.24));
       const task=twins?'同步双钟且不用工具':echoGoal?'单次回响至少 '+Math.min(8,echoGoal)+' 格':'不用辅助工具';
       return {id,chapter:c,pos:p,name:themes[c-1].split(' ')[p-1],chapterName:ch.name,chapterTitle:ch.title,shape,holes,ports,marks,boosts,
-        locks,crystals,need,sand,echoGoal,moves,task,star3,star2:star3,tier,diff,target,
+        locks,crystals,vines,vineCount:vines.length,need,sand,echoGoal,moves,task,star3,star2:star3,tier,diff,target,
         difficulty:Math.round(100*(.25*Math.min(1,(30-moves+2*c)/24)+.20*Math.min(1,(locks.length+marks.length*2)/10)+.15*Math.min(1,(crystals.length+(target/2000||Object.values(need)[0]/5||0))/12)+.15*holes.length/14+.15*Math.min(1,(marks.length*4+echoGoal)/20)+.1*Math.min(1,(6+tier+c/2)/16))),
         crystalCount:crystals.length,lockCount:locks.length,timedLocks:locks.filter(l=>l.timer).length,
         reward:60+c*7+tier*5,tools:{shuffle:1,col:1,row:1}};

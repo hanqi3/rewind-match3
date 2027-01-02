@@ -33,7 +33,7 @@ window.addEventListener('error',e=>{if(e&&e.error)recoverScreen(e.error)});
 window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;if(r&&r.name==='AbortError'){e.preventDefault();return}recoverScreen(r)});
 // One local checkpoint, committed after a resolved turn. Never replay a reward.
 function checkpoint(){
- if(g?.practice||g?.study||g?.daily||g?.infinite)return;
+ if(g?.practice||g?.study||g?.daily||g?.infinite||g?.blitz)return;
  if(!g || R.won(g) || (!g.movesLeft&&!g.freeze))delete P.match;
  else P.match=JSON.parse(JSON.stringify({...g,level:g.level.id},(k,v)=>v instanceof Set?[...v]:v));
  save();
@@ -42,7 +42,7 @@ function resume(){
  const m=P.match;
  try{
   if(!m||!RWLevels[m.level-1]||m.level>P.level||m.cells?.length!==64)return boot(P.level);
-  const saved=JSON.parse(JSON.stringify(m),(k,v)=>k==='crystalMask'?new Set(v):v);
+  const saved=JSON.parse(JSON.stringify(m),(k,v)=>k==='crystalMask'||k==='vineMask'?new Set(v):v);
   boot(saved.level,saved);
  }catch(err){
   console.error('Rewind discarded an unreadable checkpoint',err);
@@ -78,7 +78,7 @@ function clearEffects(){
  $('#effects').replaceChildren();document.querySelectorAll('canvas.energy').forEach(el=>el.remove());
 }
 function home(){
- clearEffects();
+ clearEffects();stopBlitzTimer();
   g=null;close();clearTimeout(timer);document.body.className='';audio();
   main.innerHTML=`${hub()}<img class="brand" alt="Rewind" src="assets/rewind.webp">
   <div class="hud"><div class="bank" aria-label="金币 ${P.coins}">${gem(14)}${P.coins}</div><div class="bank" aria-label="星星">${gem(2)}${T.available(P)}</div>
@@ -166,20 +166,36 @@ function guide(){
 }
 function goalHTML(f){
  const list=Object.entries(f.need);
+ if(g.blitz)return '<div class="goal"><span>限时冲分</span></div>';
  if(g.level.crystalCount)list.push([15,f.ice.length]);
  if(g.level.lockCount)list.push([11,f.locks]);
  if(g.infinite)return '<div>第 '+g.stage+' 段<br>目标 '+g.next+' 分</div>';
  if(g.level.target)list.unshift([14,Math.max(0,g.level.target-f.score)]);
  const echo=g.level.echoGoal&&f.echoLeft!=null?`<div class="goal echoGoal ${f.echoLeft?'':'done'}" aria-label="还需回响 ${f.echoLeft} 格"><span>回响</span><b>${f.echoLeft||'✓'}</b></div>`:'';
+ const vine=g.level.vineCount?`<div class="goal vineGoal ${f.vines.length?'':'done'}" aria-label="还需清除 ${f.vines.length} 处藤蔓">${medal('vine')}<b>${f.vines.length||'✓'}</b></div>`:'';
  const extra=f.marks.map(m=>'<div class="goal symbol" aria-label="'+featureText[m.kind][0]+'">'+medal(m.kind)+'<b>'+m.hp+'</b></div>').join('');
- return extra+echo+list.map(([id,count])=>`<div class="goal ${id===14?"pointsLeft":""} ${count?'':'done'}">${id===14?'<span>还差</span>':gem(id)}<b>${count||'✓'}</b></div>`).join('');
+ return extra+echo+vine+list.map(([id,count])=>`<div class="goal ${id===14?"pointsLeft":""} ${count?'':'done'}">${id===14?'<span>还差</span>':gem(id)}<b>${count||'✓'}</b></div>`).join('');
 }
 const tools=[['undo','时之砂倒带',10],['hammer','锤子',12],['row','清行',6],['col','清列',6],['shuffle','洗牌',13]];
+let lastHud={score:null,moves:null,done:new Set()};
 function hud(f=R.frame(g)){
  if(g.practice)return;
  if(g.daily)return dailyHud();
  if(!g.study)timeBar();
- const goals=$('.goals');goals.innerHTML=goalHTML(f);const count=goals.children.length;goals.className='goals'+(count>=5?' dense'+(count<=6?' few':''):'');$('.moves b').textContent=f.movesLeft;$('.moves').classList.toggle('low',f.movesLeft<=5);$('.score b').textContent=f.score;
+ const goals=$('.goals');goals.innerHTML=goalHTML(f);const count=goals.children.length;goals.className='goals'+(count>=5?' dense'+(count<=6?' few':''):'');
+ if(g.blitz){$('.moves label').textContent='剩余时间';$('.moves b').textContent=g.blitz.left+'s';$('.moves').classList.toggle('low',g.blitz.left<=15)}
+ else{$('.moves b').textContent=f.movesLeft;$('.moves').classList.toggle('low',f.movesLeft<=5)}
+ $('.score b').textContent=f.score;
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   if(lastHud.score!=null&&f.score>lastHud.score)$('.score b').animate([{scale:1.22},{scale:1}],{duration:180,easing:'ease-out'});
+   if(lastHud.moves!=null&&f.movesLeft<lastHud.moves)$('.moves b').animate([{scale:1.25,offset:.2},{scale:1}],{duration:200,easing:'ease-out'});
+   const nowDone=new Set([...goals.children].filter(el=>el.classList.contains('done')).map(el=>el.getAttribute('aria-label')));
+   for(const key of nowDone)if(!lastHud.done.has(key)){
+     const el=[...goals.children].find(el=>el.getAttribute('aria-label')===key);
+     el?.animate([{scale:1.35,filter:'brightness(1.6)'},{scale:1,filter:'none'}],{duration:320,easing:'cubic-bezier(.22,1.36,.45,1)'});
+   }
+   lastHud={score:f.score,moves:f.movesLeft,done:nowDone};
+ }
  for(const [k] of tools){
    const el=$('[data-act="'+k+'"]'),undo=k==='undo';
    const n=undo?f.sand:g.tools[k];
@@ -215,12 +231,11 @@ function boot(id,restored=null){
  if(!restored&&!g&&P.match?.metrics&&P.match.level!==id){
    g={...P.match,level:RWLevels[P.match.level-1]};recordGame('switch')
  }
- clearEffects();
+ clearEffects();stopBlitzTimer();
  close();stopHint();chosen=tool=drag=queued=null;busy=false;g=restored?{...restored,level:RWLevels[id-1]}:R.create(id);
  if(!restored){
    if(!P.stars[id]&&id<=6)T.teach(g);
-   T.deliver(P,g);
-   for(const key in P.bag)g.tools[key]+=P.bag[key];P.bag={};
+   if(!g.blitz){T.deliver(P,g);for(const key in P.bag)g.tools[key]+=P.bag[key];P.bag={}}
  }
  // Preserve pre-update objectives in existing saves, including a checkpoint made mid-lesson.
  if(!g.schema){
@@ -233,14 +248,14 @@ function boot(id,restored=null){
      target:pos%3===0?Math.round((3500+Math.ceil(id/9)*950+pos*480)/100)*100:0};
  }
  setupStats();
- if(g.practice||g.daily||g.infinite)g.level={...g.level,target:Infinity,echoGoal:0};
+ if(g.practice||g.daily||g.infinite||g.blitz)g.level={...g.level,target:Infinity,echoGoal:0};
  checkpoint();
  document.body.className='playing';audio();
  main.innerHTML=`<div class="gamebar">${round('settings','pause','暂停')}<div class="timebar"></div>${round('guide','book','玩法')}</div>
  <div class="layout"><div class="panel"><div class="level">第 ${id} 关</div>
  <div class="well moves"><label>剩余步数</label><b></b></div>
  <div class="well tasks"><label>目标</label><div class="goals"></div></div>
- <div class="score">${g.infinite?"无尽":"第 "+id+" 关"}<br><b></b></div></div>
+ <div class="score">${g.infinite?"无尽":g.blitz?"竞速":"第 "+id+" 关"}<br><b></b></div></div>
  <div id="field"><div class="frame"><div id="board" role="grid" aria-label="三消棋盘" tabindex="0"></div></div><div id="guide" aria-live="polite"></div></div>
  <div class="dock">${tools.map(([k,label,id])=>`<button title="${label}" aria-label="${label}" data-act="${k}" class="tool">${gem(id,k==='row'?'h':'')}${k==='undo'?'<strong></strong>':''}<b class="badge"></b></button>`).join('')}</div></div><div id="freeze"></div>`;
  if(g.practice){
@@ -255,6 +270,7 @@ function boot(id,restored=null){
  else if(!g.marks.length&&!g.practice&&!g.daily&&!g.study&&g.echoLeft&&!T.step(g)&&!restored)toast('回响目标 · '+g.echoLeft+' 格');
 }
 function tip(){
+  if(g.blitz)return '不限步数 · '+(g.blitz.left||0)+' 秒内冲到最高分';
   if(g.daily)return g.daily.ready?'点沙漏，把紫色目标带回上一手':g.rewinds?'命中所有金环，紫环交给回响':'先用一手同时击中所有紫环';
   if(g.practice){
     if(g.solo)return g.cells.some(c=>c.special)?'按住看范围，松手引爆 · 不消耗步数':'点上方道具再次试用';
@@ -274,6 +290,7 @@ function tip(){
   if(g.level.id<4&&g.cells.some(c=>c.special))return '点击引爆道具，或滑向另一个道具';
   if(g.cells.some(c=>c.cracked))return '消除裂纹，获得两次免费交换';
   if(g.crystalMask.size)return '消除冰晶上的棋子，收集冰晶';
+  if(g.vineMask?.size)return '在缠着藤蔓的格子上消除，割除时之苔';
   if(R.locks(g))return '消除时间锁旁的棋子，解开锁链';
   if(g.level.target)return '达到 '+g.level.target+' 分';
   if(g.record?.length&&g.level.id<3&&g.sand)return '倒带一次，下一手会再消紫格';
@@ -346,11 +363,14 @@ function action(k){
  case 'guide':guide();break;
  case 'close':close();break;
  case 'home':home();break;
+ case 'blitz':blitzIntro();break;
+ case 'runBlitz':startBlitz();break;
  case 'restart':
+   if(g?.blitz)return startBlitz();
    if(modal==='settings'&&g.movesLeft<g.level.moves)show('confirm','重新挑战','<p>本局进度会清空，重新生成棋盘。</p>'+btn('retry','重新开始')+btn('settings','返回',true),'settings');
    else boot(g.level.id);
    break;
- case 'retry':boot(g.level.id);break;
+ case 'retry':if(g?.blitz)startBlitz();else boot(g.level.id);break;
  case 'skip':delete g.lesson;checkpoint();close();draw();hud();hintLater();break;
  case 'rescue':case 'undo':undo();break;
  case 'extra':if(!g.bought&&P.coins>=100){P.coins-=100;g.bought=true;g.movesLeft+=5;g.previous=null;checkpoint();close();hud()}break;
@@ -385,7 +405,7 @@ function draw(f=R.frame(g),before=null){
  board.innerHTML=f.cells.map((c,i)=>{
    const style=loc(i),lock=c.lockHP>0;
    if(c.hole)return `<div style="${style}" class="tile gap" id="t${i}" aria-hidden="true"></div>`;
-   return `<div style="${style}" class="slot ${(i%8+(i>>3))%2?'alt':''} ${f.ice.includes(i)?'ice':''}"></div><div id="t${i}" style="${style}" role="gridcell" aria-label="${lock?'时间锁':RWCore.SPECIAL_NAME[c.special]||RWCore.COLOR_NAME[c.type]}" class="tile${f.echo?.includes(i)?' ghost':''}${c.special?' special '+c.special+' '+(c.dir||''):''}${lock?' lock':''}${i===chosen?' selected':''}${c.cracked?' crack':''}">${c.special?'<i class="halo"></i>':''}${gem(lock?11:specialID[c.special]??c.type,c.dir)}${lock&&(c.lockTimer||c.lockHP>1)?'<b>'+(c.lockTimer?'⏱'+c.lockTimer:'×2')+'</b>':''}</div>`
+   return `<div style="${style}" class="slot ${(i%8+(i>>3))%2?'alt':''} ${f.ice.includes(i)?'ice':''} ${f.vines&&f.vines.includes(i)?'vine':''}"></div><div id="t${i}" style="${style}" role="gridcell" aria-label="${lock?'时间锁':RWCore.SPECIAL_NAME[c.special]||RWCore.COLOR_NAME[c.type]}" class="tile${f.echo?.includes(i)?' ghost':''}${c.special?' special '+c.special+' '+(c.dir||''):''}${lock?' lock':''}${i===chosen?' selected':''}${c.cracked?' crack':''}">${c.special?'<i class="halo"></i>':''}${gem(lock?11:specialID[c.special]??c.type,c.dir)}${lock&&(c.lockTimer||c.lockHP>1)?'<b>'+(c.lockTimer?'⏱'+c.lockTimer:'×2')+'</b>':''}</div>`
  }).join('');
  if(g.daily)dailyMarks();else overlay(f);
  if(!before)return;
