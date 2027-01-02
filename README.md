@@ -32,6 +32,7 @@
     node checks/contracts.cjs
     node checks/time.cjs
     node checks/save.cjs
+    node checks/regress.cjs
     node checks/play.cjs 64
     python3 checks/integrity.py
 
