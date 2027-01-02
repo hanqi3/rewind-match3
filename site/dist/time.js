@@ -9,7 +9,7 @@ const lessons=[
  [36,28,'红心向上滑，四连造火箭并获得 1 粒砂'],
  [28,28,'点火箭清一行，记住它的位置'],
  ['undo',0,'花 1 粒时之砂，倒带并记住这一行'],
- [28,20,'火箭上移一行，紫色原位会再清一次']]],
+ [28,20,'火箭上移一行，金边原位会再清一次']]],
  ['炸弹的两次爆破','1531245041520312431315503351212152301243033110345350245110511304',3250520022,[
  [20,28,'蓝宝石下滑拼成 T 形，合成炸弹'],
  [44,44,'点炸弹，炸开周围 5 × 5 格'],
@@ -22,7 +22,7 @@ const lessons=[
  [12,20,'红心下滑，五连合成彩虹光球'],
  [20,21,'光球向右滑，消掉与右侧同色的棋子'],
  ['undo',0,'倒带，保留刚才清过的位置'],
- [20,19,'这次向左换色，再看紫格回响']]],
+ [20,19,'这次向左换色，再看金边格回响']]],
  ['组合与回响','2242545231535515445110555113305434104311335452542202231501021310',325229605,[
  [18,19,'把火箭滑向炸弹，清三行三列']]],
  ['时间凝滞','1234024303123515514310010432145124242554554240213105140202420345',224878,[
@@ -36,7 +36,51 @@ function teach(g){
  if(id===5){Object.assign(g.cells[18],{special:'rocket',dir:'h'});g.cells[19].special='tnt'}
  if(id===6)g.cells[42].cracked=true;
 }
-const step=g=>g&&!g.practice&&g.lesson!=null?lessons[g.level.id]?.[3][g.lesson]:null;
+// Campaign scenes stay separate from the original six replayable training boards.
+const gates=[0,5,10,20,30];
+function unlocked(p,n){return Number.isInteger(n)&&n>=0&&n<gates.length&&(!n||p.level>gates[n]||!!p.stars[gates[n]])}
+const prologue={
+ 2:[12,3,[18,19,20,26,27,28,34,35,36],[
+ [28,27,'红心向左，留下横向消除','Swipe the heart left to draw a line'],
+ ['undo',0,'点倒带，留住这条回响','Rewind to keep the trail'],
+ [35,27,'向上穿过金边，交点会爆炸！','Swipe up across gold for a blast!']]],
+ 3:[12,3,[27,29,43,45,6,57],[]],
+ 4:[10,8,[2,10,18,26,34,42,50,58,16,23],[
+ [18,18,'点竖火箭，留下残影','Tap the vertical rocket'],
+ ['undo',0,'倒带，记住火箭的位置','Rewind to keep its shadow'],
+ [20,20,'点横火箭，穿过残影合体','Tap the other rocket for fusion']]],
+ 5:[1,8,[16,23,40,47],[[18,18,'只剩一步，先点上面的火箭','One move left. Tap the top rocket'],
+ ['undo',0,'还有机会！倒带救回小狐狸','Rewind to save the fox!'],
+ [42,42,'点下方火箭，过去会帮你清上面','Fire below. Your echo clears the top']]]
+};
+function stage(base){
+ const spec=prologue[base.id];if(!spec)return base;
+ const [moves,echoGoal,ice]=spec;
+ return {...base,moves,echoGoal,crystals:ice.map(i=>({r:i>>3,c:i%8})),crystalCount:ice.length,locks:[],lockCount:0,need:{},target:0,star3:base.id===5?0:2,task:'单次回响至少 '+echoGoal+' 格'}
+}
+function adventure(g,p,guide=true){
+ const id=g.level.id;
+ g.story=true;g.pal=unlocked(p,p.pal)?p.pal:0;
+ if(id===1||id===6){if(guide)teach(g)}
+ if(prologue[id]){
+  g.level=stage(g.level);const [moves,echo,ice,steps]=prologue[id];
+  Object.assign(g,{movesLeft:moves,echoLeft:echo,need:{},crystalMask:new Set(ice),seed:3});
+  g.cells=root.RWCore.generateCells(g.level,()=>R.random(g));
+  if(id===2||id===3){
+    for(const i of [25,26,28])g.cells[i].type=0;
+    for(const i of [11,19,35])g.cells[i].type=1;
+    g.cells[27].type=2;
+    if(id===3)g.cells.reverse()
+  }else{
+    Object.assign(g.cells[18],{special:'rocket',dir:id===4?'v':'h'});
+    Object.assign(g.cells[id===4?20:42],{special:'rocket',dir:'h'})
+  }
+  if(guide&&steps.length)g.lesson=0;
+ }
+ if(id%10===0)R.forecast(g);
+}
+
+const step=g=>g&&!g.practice&&g.lesson!=null?(g.story&&prologue[g.level.id]?prologue[g.level.id][3]:lessons[g.level.id]?.[3])[g.lesson]:null;
 function accept(g,a,b){
  const t=step(g);
  return !t||t[0]===a&&t[1]===b;
@@ -79,7 +123,7 @@ function win(p,g,meta){
  const box=p.post;
  box.coins+=coins;box.unread+=stamp;box.letters++;
  box.last={id:l.id,echo:g.echoTotal||0};
- const entry={...box.last,moves:g.movesLeft,peak:g.bestEcho,chain:g.stats.maxChain,synced:!!g.synced,anchors:g.metrics?.recall||0,stars,coins};
+ const entry={pal:g.pal||0,bursts:g.bursts||0,...box.last,moves:g.movesLeft,peak:g.bestEcho,chain:g.stats.maxChain,synced:!!g.synced,anchors:g.metrics?.recall||0,stars,coins};
  box.history.unshift(entry);
  if(box.history.filter(v=>!v.keep).length>40)box.history.splice(box.history.findLastIndex?box.history.findLastIndex(v=>!v.keep):box.history.map(v=>!!v.keep).lastIndexOf(false),1);
  if(g.delivery)delete box.flight;
@@ -165,6 +209,6 @@ function payDaily(p,day){
  if((p.post.lastDaily??-1)>=day)return false;
  p.post.lastDaily=day;p.post.stamps++;return true;
 }
-root.TimeGarden={mission,taskList,projects,gifts,repair,memories,stars,available,daily,checkDaily,payDaily,riddles,lessons,step,teach,accept,advance,init,win,claim,send,deliver,times};
+root.TimeGarden={stage,adventure,gates,unlocked,mission,taskList,projects,gifts,repair,memories,stars,available,daily,checkDaily,payDaily,riddles,lessons,step,teach,accept,advance,init,win,claim,send,deliver,times};
 if(typeof module!=='undefined')module.exports=root.TimeGarden;
 })(globalThis);

@@ -2,14 +2,14 @@
    VERSION and the ?v= suffixes below are kept in sync with the HTML entry and checks/web.sha256
    by checks/bump_version.py. HTML navigations go to the network first so a new release is picked
    up immediately; versioned code and assets are served cache-first. */
-const VERSION='79';
+const VERSION='80';
 const CACHE='rewind-v'+VERSION;
 const PRECACHE=[
   './',
   './site/dist/',
-  './site/dist/app.js?v=79',
-  './site/dist/art.css?v=79',
-  './site/dist/art.js?v=79',
+  './site/dist/app.js?v=80',
+  './site/dist/art.css?v=80',
+  './site/dist/art.js?v=80',
   './site/dist/assets/0.webp',
   './site/dist/assets/1.webp',
   './site/dist/assets/10.webp',
@@ -31,27 +31,30 @@ const PRECACHE=[
   './site/dist/assets/icon-192.png',
   './site/dist/assets/icon-512.png',
   './site/dist/assets/icon.png',
+  './site/dist/assets/pals.webp',
   './site/dist/assets/rewind.webp',
-  './site/dist/audio.js?v=79',
-  './site/dist/chrono-fx.css?v=79',
-  './site/dist/chrono-fx.js?v=79',
-  './site/dist/device.css?v=79',
-  './site/dist/device.js?v=79',
-  './site/dist/features.css?v=79',
-  './site/dist/features.js?v=79',
-  './site/dist/game.js?v=79',
-  './site/dist/garden.js?v=79',
-  './site/dist/i18n.js?v=79',
+  './site/dist/audio.js?v=80',
+  './site/dist/chrono-fx.css?v=80',
+  './site/dist/chrono-fx.js?v=80',
+  './site/dist/device.css?v=80',
+  './site/dist/device.js?v=80',
+  './site/dist/features.css?v=80',
+  './site/dist/features.js?v=80',
+  './site/dist/game.js?v=80',
+  './site/dist/garden.js?v=80',
+  './site/dist/i18n.js?v=80',
   './site/dist/index.html',
-  './site/dist/jewels.js?v=79',
-  './site/dist/levels.js?v=79',
+  './site/dist/jewels.js?v=80',
+  './site/dist/levels.js?v=80',
   './site/dist/manifest.json',
-  './site/dist/powers.css?v=79',
-  './site/dist/powers.js?v=79',
-  './site/dist/save.js?v=79',
-  './site/dist/style.css?v=79',
-  './site/dist/time.css?v=79',
-  './site/dist/time.js?v=79'
+  './site/dist/pals.css?v=80',
+  './site/dist/pals.js?v=80',
+  './site/dist/powers.css?v=80',
+  './site/dist/powers.js?v=80',
+  './site/dist/save.js?v=80',
+  './site/dist/style.css?v=80',
+  './site/dist/time.css?v=80',
+  './site/dist/time.js?v=80'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(

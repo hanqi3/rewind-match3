@@ -33,8 +33,8 @@ window.addEventListener('error',e=>{if(e&&e.error)recoverScreen(e.error)});
 window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;if(r&&r.name==='AbortError'){e.preventDefault();return}recoverScreen(r)});
 // One local checkpoint, committed after a resolved turn. Never replay a reward.
 function checkpoint(){
- if(g?.practice||g?.study||g?.daily||g?.infinite||g?.blitz)return;
- if(!g || R.won(g) || (!g.movesLeft&&!g.freeze))delete P.match;
+ if(g?.drill||g?.practice||g?.study||g?.daily||g?.infinite||g?.blitz)return;
+ if(!g || R.won(g) || (!g.movesLeft&&!g.freeze&&!R.canUndo(g)))delete P.match;
  else P.match=JSON.parse(JSON.stringify({...g,level:g.level.id},(k,v)=>v instanceof Set?[...v]:v));
  save();
 }
@@ -43,7 +43,7 @@ function resume(){
  try{
   if(!m||!RWLevels[m.level-1]||m.level>P.level||m.cells?.length!==64)return boot(P.level);
   const saved=JSON.parse(JSON.stringify(m),(k,v)=>k==='crystalMask'||k==='vineMask'?new Set(v):v);
-  boot(saved.level,saved);
+  boot(saved.level,saved);if(!saved.movesLeft&&!saved.freeze)end(false);
  }catch(err){
   console.error('Rewind discarded an unreadable checkpoint',err);
   delete P.match;save();boot(P.level);
@@ -106,7 +106,7 @@ function settings(){
   const saveRow=`<div class="row saveRow">${btn('exportSave','导出存档',true)}${btn('importSave','导入存档',true)}</div>`;
   const langRow=`<button class="plain langBtn" data-act="lang">语言：中文 / English</button>`;
   show('settings',g?'暂停游戏':'游戏设置',`<div class="settings">${on('music','背景音乐')+on('sound','消除音效')+on('haptics','触感反馈')+on('hints','交换提示')}</div>
-  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>'+saveRow+langRow:`<p class="record"><span>已通关 ${Object.keys(P.stars).length} 关</span><span>最高得分 ${P.stats.bestScore||0}</span></p>${saveRow}${langRow}<button class="plain version" data-act="analytics">仅在本机保存 · Rewind 7.0</button>`}`)
+  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>'+saveRow+langRow:`<p class="record"><span>已通关 ${Object.keys(P.stars).length} 关</span><span>最高得分 ${P.stats.bestScore||0}</span></p>${saveRow}${langRow}<button class="plain version" data-act="analytics">仅在本机保存 · Rewind 8.0</button>`}`)
 }
 let pendingImport=null;
 async function copyText(text){
@@ -162,8 +162,8 @@ function map(ch=RWLevels[P.level-1].chapter){
   <p>本章已获得 ${RWLevels.slice(l.from-1,l.to).reduce((n,l)=>n+(P.stars[l.id]||0),0)} / 30 颗星</p>`)
 }
 function guide(){
- const rows=[[6,'直线四连','横向或纵向清除一整排'],[7,'T 形或 L 形','炸开周围 5 × 5 区域'],[8,'同色 2 × 2 方块','飞向目标，消除周围 3 × 3 区域'],[9,'直线五连','与普通棋子交换，清除该颜色'],[10,'时之砂 · 倒带','光球得 2 粒，其他道具或组合得 1 粒，最多 6 粒。没有砂时，走 3 步补 1 粒。花 1 粒退回上一手，取回步数和棋子。'],[10,'紫格 · 时光回响','倒带会记住上一手第一波清掉的位置。改走另一手，连锁结束后，紫格会额外消除。目标按回响格数累计。回响这手不能再倒带。'],[15,'冻结','消除裂纹可获得 2 次免费交换，期间交换不耗步，也不能倒带。'],[15,'冰晶','消除冰晶上的棋子即可收集'],[11,'时间锁','消除相邻棋子破锁，红色倒计时结束后变为裂纹。']];
- show('guide','玩法手册',`${!g?.practice&&!g?.study?`<button class="primary try" data-act="study-1">练习时之砂</button><div class="shortcuts">${['火箭','炸弹','螺旋桨','光球','组合','冻结'].map((s,i)=>'<button data-act="study-'+(i+1)+'">'+s+'</button>').join('')}</div>`:''}${!g?.practice&&!g?.study?'<button class="primary try" data-act="practice">试用特殊棋子</button>':''}<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${Object.keys(featureText).filter(x=>x!=='now').map(infoRow).join('')}${btn('close','知道了')}`)
+ const rows=[[6,'直线四连','横向或纵向清除一整排'],[7,'T 形或 L 形','炸开周围 5 × 5 区域'],[8,'同色 2 × 2 方块','飞向目标，消除周围 3 × 3 区域'],[9,'直线五连','与普通棋子交换，清除该颜色'],[10,'时之砂 · 倒带','光球得 2 粒，其他道具或组合得 1 粒，最多 6 粒。没有砂时，走 3 步补 1 粒。花 1 粒退回上一手，取回步数和棋子。'],[10,'金边格 · 时光回响','倒带会记住上一手第一波清掉的位置。改走另一手，连锁结束后，金边格会额外消除。目标按回响格数累计。回响这手不能再倒带。'],[15,'冻结','消除裂纹可获得 2 次免费交换，期间交换不耗步，也不能倒带。'],[15,'冰晶','消除冰晶上的棋子即可收集'],[11,'时间锁','消除相邻棋子破锁，红色倒计时结束后变为裂纹。']];
+ show('guide','玩法手册',`<div class="quest8">${pic8(active8())}${L79('第二关起，倒带后交叉消除触发共鸣。长按倒带预览，撤销收回该手所得砂，每手最多赚两粒。','From level 2, cross an echo for a burst. Hold Rewind to peek. Undo removes sand earned that turn. Gain up to two per move.')}</div>${!g?.practice&&!g?.study?`<button class="primary try" data-act="study-1">练习时之砂</button><div class="shortcuts">${['火箭','炸弹','螺旋桨','光球','组合','冻结'].map((s,i)=>'<button data-act="study-'+(i+1)+'">'+s+'</button>').join('')}</div>`:''}${!g?.practice&&!g?.study?'<button class="primary try" data-act="practice">试用特殊棋子</button>':''}<p>滑动或依次点两颗相邻棋子，连成三个同色即可消除。点一下道具就能引爆，两个道具互换能触发组合技。</p>${rows.map(([id,k,v])=>`<div class="rule">${gem(id)}<div><b>${k}</b><br>${v}</div></div>`).join('')}${Object.keys(featureText).filter(x=>x!=='now').map(infoRow).join('')}${btn('close','知道了')}`)
 }
 // 目标栏结构化描述：稳定 key 用于节点复用（结构不变时只更新数字，不打断完成动画）。
 function goalItems(f){
@@ -176,7 +176,7 @@ function goalItems(f){
  if(g.level.echoGoal&&f.echoLeft!=null)add('echo','echoGoal','还需回响 '+f.echoLeft+' 格','<span>回响</span><b>'+(f.echoLeft||'✓')+'</b>',f.echoLeft||'✓',!f.echoLeft);
  if(g.level.vineCount)add('vine','vineGoal','还需清除 '+f.vines.length+' 处藤蔓',medal('vine')+'<b>'+(f.vines.length||'✓')+'</b>',f.vines.length||'✓',!f.vines.length);
  const list=Object.entries(f.need);
- if(g.level.crystalCount)list.push([15,f.ice.length]);
+ if(g.level.crystalCount||f.ice.length)list.push([15,f.ice.length]);
  if(g.level.lockCount)list.push([11,f.locks]);
  if(g.level.target)list.unshift([14,Math.max(0,g.level.target-f.score)]);
  for(const [id,count] of list)add(id===14?'target':id===15?'ice':id===11?'lock':'need:'+id,id===14?'pointsLeft':'','',(id===14?'<span>还差</span>':gem(id))+'<b>'+(count||'✓')+'</b>',count||'✓',!count);
@@ -228,9 +228,9 @@ function hud(f=R.frame(g)){
    const el=$('[data-act="'+k+'"]'),undo=k==='undo';
    const n=undo?f.sand:g.tools[k];
    const t=T.step(g);
-   el.disabled=undo?!!g.freeze||!g.previous||!n||!!(t&&t[0]!=='undo'):!n||!!t;
+   el.disabled=undo?!R.canUndo(g)||!!(t&&t[0]!=='undo'):!n||!!t;
    if(undo){
-     el.classList.toggle('call',t?.[0]==='undo'||(!t&&!!g.echoLeft&&!!g.record?.length&&!!n&&!g.freeze));
+     el.classList.toggle('call',t?.[0]==='undo'||(R.canUndo(g)&&!t&&!!g.echoLeft&&!!g.record?.length&&!!n&&!g.freeze));
      el.classList.toggle('charged',!!g.echo);
      el.querySelector('strong').textContent=clockText();
      el.setAttribute('aria-label','时之砂 '+n+' 粒，'+clockText());
@@ -264,14 +264,16 @@ function boot(id,restored=null){
  // 恢复存档时确保掩码为 Set；v72 前的旧检查点缺 vineMask，由 migrateMatch 按关卡定义重建
  if(restored)RWSave.migrateMatch(g,g.level);
  if(restored&&!g.revision)g.level={...g.level,paradox:false,anchorGoal:false};
+ if(restored?.story)g.level=T.stage(g.level);
  if(!restored){
+   T.adventure(g,P,!P.stars[id]);
    const options=R.options(g);
    g.opening=options.length;
    g.metricsSeed={initialSpecials:options.filter(m=>m.value>=26).length,initialTargets:options.filter(m=>m.hits?.some(i=>g.crystalMask.has(i)||g.marks.some(t=>t.i===i))).length};
  }
  if(!restored){
-   if(!P.stars[id]&&id<=6)T.teach(g);
-   if(!g.blitz){T.deliver(P,g);for(const key in P.bag)g.tools[key]+=P.bag[key];P.bag={}}
+   
+   if(!g.blitz){T.deliver(P,g);prep8();for(const key in P.bag)g.tools[key]+=P.bag[key];P.bag={}}
  }
  // Preserve pre-update objectives in existing saves, including a checkpoint made mid-lesson.
  if(!g.schema){
@@ -300,24 +302,34 @@ function boot(id,restored=null){
   $('.panel').classList.add('sandbox');$('.panel').innerHTML=Object.entries(specialID).map(([key,num])=>'<button data-act="solo-'+key+'" class="'+(g.solo===key?'picked':'')+'" aria-label="单独试用'+Powers.names[key]+'">'+gem(num)+'<span>'+Powers.names[key]+'</span></button>').join('');
   $('.dock').classList.add('practiceBar');$('.dock').innerHTML='<button data-act="resetDemo">'+(g.solo?'组合试用':'重新摆放')+'</button><button data-act="leave">退出试用</button>';
  }
+ if(g.drill)$('.score').innerHTML=L79('练习','Try')+'<br><b></b>';
  if(g.daily)setupDaily();
  else if(g.study)$('.gamebar').innerHTML=round('leave','left','退出教学')+'<strong>'+T.lessons[id][0]+'</strong>'+round('guide','book','玩法');
- draw();hud();attach();hintLater(!restored);
- if(!restored&&g.delivery)toast('来信 · '+giftLabel(g.delivery));
+ draw();hud();attach();peek8();hintLater(!restored);
+ if(!restored&&g.parcel)toast(g.delayGift?L79('倒带后点伙伴延迟回响','Tap companion after rewind to delay'):L79('收到开局炸弹','Bomb delivered'));
+ else if(!restored&&g.delivery)toast('来信 · '+giftLabel(g.delivery));
  else if(!g.marks.length&&!g.practice&&!g.daily&&!g.study&&g.echoLeft&&!T.step(g)&&!restored)toast('回响目标 · '+g.echoLeft+' 格');
 }
 function tip(){
   if(g.blitz)return L79('回响12格 +2秒 · 奖励上限20秒','Echo 12 tiles for +2s · limit +20s');
+  if(g.drill&&g.pal===3&&g.altered&&!g.waiting)return L79('现在换一手，接住延迟回响','Make a move to release your echo');
+  if(g.drill)return g.pal>=2&&!g.altered&&g.echo?L79('点上方伙伴头像，选择技能','Tap your friend above to use a skill'):g.waiting?L79('先走一手，下一手回响','Set up a move, then echo'):L79('中心下方蓝宝石上滑，穿过金边','Swipe the blue gem below center up');
   if(g.daily)return g.daily.ready?'点沙漏，把紫色目标带回上一手':g.rewinds?'命中所有金环，紫环交给回响':'先用一手同时击中所有紫环';
   if(g.practice){
     if(g.solo)return g.cells.some(c=>c.special)?'按住看范围，松手引爆 · 不消耗步数':'点上方道具再次试用';
     return g.cells.some(c=>c.special)?'点上方单独试用，滑动相邻道具组合':'点「重新摆放」再试一组';
   }
   if(tool)return {row:'点选要清除的一行',col:'点选要清除的一列',hammer:'点选要敲碎的棋子'}[tool];
-  if(T.step(g))return T.step(g)[2];
+  if(T.step(g))return T.step(g)[3]?L79(T.step(g)[2],T.step(g)[3]):T.step(g)[2];
+  if(g.waiting)return L79('先走一手，下一手回响','Play once, echo on the following move');
+  if(g.echo&&g.story&&g.level.id>1)return !g.altered&&(g.pal>=2||g.delayGift)?L79('点伙伴用技能，或直接换招','Tap friend for skill or play a different move'):L79('拖动穿过金边，松手共鸣','Drag across gold, release to burst');
+  if(g.foe?.tiles.length)return L79('猫爪将在 '+g.foe.left+' 步后结冰，提前消掉它','Clear paws in '+g.foe.left+' moves before ice forms');
+  if(g.story&&g.level.id===3&&!g.rewinds)return L79('试试交叉破冰，或分开清两处','Cross to break ice or cover two areas');
+  if(g.story&&g.record?.length&&!g.previous?.sand&&g.sand)return L79('这手刚得到砂，下一手才能倒带','New sand is available next turn');
+  if(g.story&&g.record?.length&&R.canUndo(g)&&!g.echoLeft&&!g.marks.length)return L79('长按倒带预览，轻点花 1 砂','Hold Rewind to peek, tap to spend 1');
   if(advice())return advice();
   if(g.infinite)return '冲到 '+g.next+' 分，增加 5 步';
-  if(g.echo)return '再走一步，紫格会额外消除'+(g.doubleEcho?'两次':'');
+  if(g.echo)return '再走一步，金边格会额外消除'+(g.doubleEcho?'两次':'');
   if(g.echoLeft){
     if(!g.sand)return '合成道具补砂，或再走 '+(3-(g.refill||0))+' 步';
     if(g.record?.length)return '点沙漏倒带，记录 '+g.record.length+' 格回响';
@@ -330,7 +342,7 @@ function tip(){
   if(g.vineMask?.size)return '在缠着藤蔓的格子上消除，割除时之苔';
   if(R.locks(g))return '消除时间锁旁的棋子，解开锁链';
   if(g.level.target)return '达到 '+g.level.target+' 分';
-  if(g.record?.length&&g.level.id<3&&g.sand)return '倒带一次，下一手会再消紫格';
+  if(g.record?.length&&g.level.id<3&&g.sand)return '倒带一次，下一手会再消金边格';
   return '收集目标棋子';
 }
 function stopHint(){
@@ -348,16 +360,21 @@ function hintLater(first=false){
  },first&&g.level.id===1?350:4700)
 }
 function end(win){
- delete P.match;stopHint();
+ if(win||!R.canUndo(g))delete P.match;stopHint();
  const l=g.level;
  if(!win){
+   if(g.story&&l.id===5&&R.canUndo(g)&&T.step(g)?.[0]==='undo'){
+     show('lost',L79('还有一次机会！','One more chance!'),'<div class="quest8">'+pic8(1)+L79('把上排留给回响，再用下排火箭救我！','Let your echo clear the top. Fire below to rescue me!')+'</div>'+btn('rescue',L79('倒带 · 1 砂','Rewind · 1 sand'))+btn('restart',L79('重试','Retry'),true),null);return
+   }
    save();const extra=P.coins>=100&&!g.bought?btn('extra','加 5 步　'+gem(14)+'100',true):'';
    show('lost','步数用完了',`<p>第 ${l.id} 关 · 还差一点</p><div class="goals missed">${goalHTML(R.frame(g))}</div>
-   ${g.anchor?.age?btn('pin','回到锚点'):''}${g.sand&&g.previous?btn('rescue','倒带一步'):''}${extra}${btn('restart','重新挑战',!!g.previous)}<button class="plain" data-act="home">返回主页</button>`,null);sfx('lose');return;
+   ${g.anchor?.age?btn('pin','回到锚点'):''}${R.canUndo(g)?btn('rescue',L79('逆转最后一步 · 1 砂','Rewind last move · 1 sand')):''}${extra}${btn('restart','重新挑战',!!g.previous)}<button class="plain" data-act="home">返回主页</button>`,null);sfx('lose');return;
  }
  recordGame('win');
  const {stars:n,coins:reward,stamp}=T.win(P,g,meta);
  P.post.history[0].story={fails:priorFails(l.id),future:Math.min(100,l.id+1),special:g.shadows||0,tools:g.toolsUsed};
+ const reward8=finish8(l.id,stamp);
+ if(stamp&&l.id%10===9&&!P.future)P.nextGift=true;
  if(l.id===1)P.learned=true;
  save();sfx('win');buzz(true);
  show('won',l.id===100?'王庭通关！':'关卡完成！',`<div class="stars">${[1,2,3].map(i=>`<div class="${i>n?'grey':''}">${gem(2)}</div>`).join('')}</div>
@@ -366,13 +383,13 @@ function end(win){
  <div class="loot">${gem(14)} +${reward} ${stamp?'<i class="stamp pic1"></i> 邮票 +1':''}</div>
  <p>${g.movesLeft>=l.star3?'★':'☆'} 剩余 ${l.star3} 步　${n-1-Number(g.movesLeft>=l.star3)?'★':'☆'} ${l.task}</p>
  <p>奖励已寄到庭院的时光邮局</p>
- ${celebrate79(l)}${btn('home','返回庭院')}`,null);
+ ${reward8}${celebrate79(l)}${btn('home','返回庭院')}`,null);
 }
 function undo(){return reverse6()}
 function action(k){
  if(busy){if(k==='settings')caughtPause=true;return}
  sfx('click');
- if(plus(k)||gardenAction(k))return;
+ if(handle8(k)||plus(k)||gardenAction(k))return;
  if(g?.practice&&k.startsWith('solo-'))return practice(true,k.slice(5));
  if(k.startsWith('set-')){const key=k.slice(4);P[key]=!P[key];save();audio();settings();return}
  if(k.startsWith('level-')){
@@ -400,7 +417,7 @@ function action(k){
  case 'settings':settings();break;
  case 'guide':guide();break;
  case 'close':close();break;
- case 'home':home();break;
+ case 'home':if(modal==='lost'&&standard()){delete P.match;save()}home();break;
  case 'blitz':blitzIntro();break;
  case 'runBlitz':startBlitz();break;
  case 'restart':
@@ -511,6 +528,10 @@ function attach(){
      if(release){drag=null;tap(k)}return
    }
    const horiz=Math.abs(dx)>Math.abs(dy),dist=horiz?dx:dy;
+   if(!release&&g.story&&g.echo&&!busy){
+     const b=a+(horiz?1:8)*Math.sign(dist);
+     hint8(a,Math.abs(dist)>=side*.2&&b>=0&&b<64&&R.adjacent(a,b)?b:a);return
+   }
    if(Math.abs(dist)>=side*(release?.2:.34)){
      drag=null;
      const b=a+(horiz?1:8)*Math.sign(dist);
@@ -574,7 +595,7 @@ function fireworks(w,f){
  }
  // Carry collected pieces to their own goal counter.
  const goalKeys=Object.keys(f.need).map(Number);
- if(g.level.crystalCount)goalKeys.push(15);
+ if(g.level.crystalCount||f.ice.length)goalKeys.push(15);
  if(g.level.lockCount)goalKeys.push(11);
  const flown=new Set();
  function collect(id,i){
@@ -637,6 +658,7 @@ async function move(a,b,mode=null){
      await sleep(duration(230))
    }
    for(const w of res.waves){
+     if(w.chain===1&&res.burst)await pop8(res.burst);
      if(w.replay){tune('echo');await echoFlash(w.replay)}
      if(f.marks.length>w.after.marks.length)tune('seal');
      const time=fireworks(w,f);
@@ -658,12 +680,16 @@ async function move(a,b,mode=null){
      await sleep(duration(w.out.spawns.length?365:w.chain>2?Math.max(105,205-w.chain*16):205))
    }
    if(res.echoed>=12||res.resonance){tune('echo');toast(res.resonance?L79('残影共鸣','Time fusion'):L79('完美回响','Perfect echo'));$('#board').animate([{boxShadow:'0 0 36px 10px #ffcd42',filter:'brightness(1.35)'},{filter:'none'}],duration(540))}
+   if(res.attack)toast(res.attack==='ice'?L79('夜猫冻结了猫爪格','Dusk froze the paw marks'):res.attack==='counter'?L79('回响反击！','Echo counter!'):L79('挡住了夜猫！','Attack blocked!'));
    if(res.repeat)toast('重复了原来的一手，回响消散');
    if(res.freeze&&!g.daily&&!g.blitz){sfx('freeze');toast('时间冻结！交换不耗步')}
    if(res.shuffled){toast('没有可行交换，自动洗牌');draw(R.frame(g),f);await sleep(duration(265))}
  }
  draw();hud();busy=false;checkpoint();$('#guide').classList.remove('power-msg');
  if(g.daily){queued=null;caughtPause=false;if(res)resolveDaily(res);else hintLater();return}
+ if(g.drill&&res&&(R.won(g)||!g.movesLeft||!g.echo)){
+   queued=null;trialEnd8(!!res?.echoed&&(g.pal<2?!!res.burst:!!g.altered)&&!g.crystalMask.size);return
+ }
  if(g.study&&!T.step(g)){queued=null;caughtPause=false;finishStudy();return}
  if(g.practice){g.movesLeft=999;g.freeze=0;caughtPause=false;queued=null;hintLater();return}
  if(g.infinite&&checkEndless())return;
@@ -674,7 +700,7 @@ async function move(a,b,mode=null){
    if(queued){const q=queued;queued=null;if(performance.now()-q.time<500)move(q.a,q.b)}
    return
  }
- if(!g.infinite&&(R.won(g)||(!g.movesLeft&&!g.freeze))){queued=null;caughtPause=false;end(R.won(g));return}
+ if(!g.infinite&&!g.drill&&(R.won(g)||(!g.movesLeft&&!g.freeze))){queued=null;caughtPause=false;end(R.won(g));return}
  if(caughtPause){caughtPause=false;settings();return}
  hintLater();
  if(queued){const q=queued;queued=null;if(performance.now()-q.time<500)move(q.a,q.b)}
@@ -688,6 +714,8 @@ if(window.webkit?.messageHandlers?.impact){
  const mode=new URLSearchParams(location.search).get('demo');
  if(mode==='map')map();
  if(mode==='tutorial')guide();
- if(mode==='game'||mode==='pregame')boot(1);
+ if(mode==='game')boot(1);
+ if(mode==='pregame')stageIntro(10);
+ if(mode==='login')roster8();
 }
 

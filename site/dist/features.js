@@ -23,7 +23,7 @@ function hub(){
  <button data-act="quest">${medal('stamp')}<span>每日来信</span>${!q.paid&&q.n>=T.taskList[q.idx][1]?'<em>!</em>':''}</button>
  
  <button data-act="challenges">${medal('endless')}<span>挑战中心</span></button></div>
- <nav class="harbor"><button data-act="restore">${medal('restore')}修复庭院</button><button data-act="shop">${gem(14)}道具铺</button><button data-act="reels">${medal('stamp')}精彩回放</button></nav>`;
+ <nav class="harbor"><button data-act="crew">${pic8(active8())}${L79("伙伴","Friends")}${P.newPal?" !":""}</button><button data-act="restore">${medal('restore')}修复庭院</button><button data-act="shop">${gem(14)}道具铺</button><button data-act="reels">${medal('stamp')}精彩回放</button></nav>`;
 }
 function showQuest(){
  const q=T.mission(P),[name,count]=T.taskList[q.idx];
@@ -41,6 +41,8 @@ function showRestore(ch=P.scene,era=P.era,notice=''){
  <div class="eras"><span>过去</span><span>现在</span><span>未来预览</span></div>
  <p class="smallMsg">${notice||('可用星星 '+T.available(P)+' 颗 · 每章开放一座庭院')}</p>
  <div class="fixes">${T.projects.map(([name,cost],i)=>`<button data-act="fix-${ch}-${i}" ${parts(ch)[i]?'': ''}>${name}<b>${parts(ch)[i]?L79('换装','Style'):'★ '+cost}</b></button>`).join('')}</div>
+ <p>${L79('修复一处，开放一位伙伴的技能试用','Each repair opens a friend trial')}</p>
+ <div class="squad8">${parts(ch).map((yes,i)=>'<button class="palCard '+(yes?'':'locked8')+'" data-act="train8-'+i+'" '+(!yes?'disabled':'')+' aria-label="'+pet8(i)+'">'+pic8(i)+'<b>'+(yes?L79('试用','Try'):'☆')+'</b></button>').join('')}</div>
  ${n===5?'<p class="success">'+T.memories[ch-1]+'</p>':''}
  ${btn('install-'+ch,'设为主页')}<button class="plain" data-act="album">查看相册</button>`);
 }
@@ -72,7 +74,7 @@ function postal(note=''){
  <p>${b.history[0]?letterBody(b.history[0]):'小雪鸮送来了奖励。'}</p>
  <div class="loot">${gem(14)} +${b.coins} ${b.unread?medal('stamp')+' +'+b.unread:''}</div>
  ${btn('claim','收下奖励'+(b.letters>1?' · '+b.letters+' 封':''))}</div>`:'';
- show('post','时光邮局',`${received}${note?'<p class="success">'+note+'</p>':''}
+ show('post','时光邮局',`${letter8()}${received}${note?'<p class="success">'+note+'</p>':''}
  <div class="letterTitle">寄给未来的自己 <span>邮票 × ${b.stamps}</span></div>
  ${f?`<div class="flight">${envelope()}<b>${ready}</b><p>${T.gifts[f.type][1]} · ${f.type==='double'?'首次回响两次':f.type==='box'?'光球和炸弹':giftLabel6(f.type)}<br>保留到生效关卡通关。</p></div>${!P.match?.delivery?btn('cancelMail','撤回并退还邮票',true):''}`:
  `<label class="address">送达关卡 <select id="address"><option value="0">下一局</option>${RWLevels.map(l=>'<option value="'+l.id+'" '+(addr===l.id?'selected':'')+'>第 '+l.id+' 关 · '+l.name+'</option>').join('')}</select></label>
@@ -85,17 +87,17 @@ function shop(msg=''){
  show('shop','道具铺',`<div class="loot">${gem(14)} ${P.coins}</div><p>${msg||'道具随下一局主线发放，每种最多备 3 个。'}</p>${Object.entries(shopItems).map(([k,[id,name,cost]])=>`<button class="send" data-act="buy-${k}" ${P.coins<cost||P.bag[k]>=3?'disabled':''}>${gem(id,k==='row'?'h':'')}<span><b>${name} · ${cost} 金币</b><small>已备 ${P.bag[k]||0} 个</small></span></button>`).join('')}${btn('close','返回庭院')}`)
 }
 function stageIntro(id){
- const l=RWLevels[id-1];
+ const l=T.stage(RWLevels[id-1]);
  const lessons={6:'stasis',11:'rift',21:'past',31:'anchor',51:'pump',71:'portal',81:'seal'};
  const cards=[...new Set([lessons[id],l.anchorGoal&&'anchor',l.ports.length&&'portal',...l.marks.map(m=>m.kind!=='now'&&m.kind),l.vineCount&&'vine'])].filter(Boolean);
  show('intro','第 '+id+' 关 · '+l.name,`<div class="loot">${l.diff} · ${l.moves} 步</div><p>${l.shape}棋盘　${l.echoGoal?'回响 '+l.echoGoal+' 格':''}</p>
- ${lesson79(l)}${cards.filter(k=>k!=='vine').map(infoRow).join('')}<div class="mailItem"><b>三颗星的挑战</b><p>通过关卡　·　剩余 ${l.star3} 步<br>${l.task}</p></div>
+ ${intro8(id)}${lesson79(l)}${cards.filter(k=>k!=='vine').map(infoRow).join('')}<div class="mailItem"><b>三颗星的挑战</b><p>通过关卡　·　剩余 ${l.star3} 步<br>${l.task}</p></div>
  ${P.match?'<p>切换关卡会结束当前对局，保留星星和金币。</p>':''}
  ${btn('enter-'+id,'开始挑战')}`)
 }
 function timeGuide(){
  if(g?.blitz)return blitzIntroHelp();
- show('clock','时间能力',`<div class="rule">${gem(10)}<div><b>倒带 · 1 粒</b><br>退回上一手，换一个动作，紫格会在连锁后再消一次。重复原操作会放弃回响。</div></div>
+ show('clock','时间能力',`<div class="rule">${gem(10)}<div><b>倒带 · 1 粒</b><br>退回上一手，换一个动作，金边格会在连锁后再消一次。重复原操作会放弃回响。</div></div>
  ${infoRow('stasis')}<p>第 6 关解锁，冻结期间无法倒带。</p>${infoRow('anchor')}<p>第 31 关解锁。只保留一个锚点，恢复后消失。</p>
  <p>合成光球得 2 粒，其他道具和组合技各得 1 粒，上限 6。没砂时走三步补 1 粒。</p>${btn('close','知道了')}`)
 }
@@ -109,7 +111,7 @@ function timeBar(){
    return;
  }
  const a=g.anchor,open=g.infinite||g.level.id>=31||P.level>=31||g.freeAnchor,ice=g.infinite||g.level.id>=6||P.level>=6;
- el.innerHTML=`<button data-act="pin">${medal('anchor')}${a?'返回 · '+a.age+'/3':open?'锚点 '+(g.freeAnchor?'免费':'−2'):'31 关'}</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice">${medal('stasis')}${g.freeze?'免费 '+g.freeze+' 手':ice?'凝滞 −3':'6 关'}</button>`;
+ el.innerHTML=`${g.story?'<button class="buddy8" data-act="skill8" aria-label="'+pet8(g.pal||0)+'">'+pic8(g.pal||0)+(g.echo&&!g.altered&&(g.pal>=2||g.delayGift)?'<b>!</b>':'')+'</button>':''}<button data-act="pin" >${medal('anchor')}${a?'返回 · '+a.age+'/3':open?'锚点 '+(g.freeAnchor?'免费':'−2'):'31 关'}</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice">${medal('stasis')}${g.freeze?'免费 '+g.freeze+' 手':ice?'凝滞 −3':'6 关'}</button>`;
  document.body.classList.toggle('frozen',!!g.freeze);
 }
 let historyFrames=[],anchorFrames=[];
@@ -144,6 +146,7 @@ async function reverse6(pin=false){
  toast(pin?'已回到锚点':g.echo?'换一手 · 回响 '+g.echo.length+' 格':'已倒带');
 }
 function overlay(f){
+ if(!busy&&g.foe)for(const i of g.foe.tiles)tile(i)?.insertAdjacentHTML('beforeend','<span class="paw8">'+pic8(5)+'<b>'+g.foe.left+'</b></span>');
  if(!busy&&g.shade&&g.echo)tile(g.shade.i)?.insertAdjacentHTML('beforeend','<span class="spectre">'+gem(specialID[g.shade.kind],g.shade.dir)+'</span>');
  if(!busy)for(const [i,n] of Object.entries(g.regrowth||{}))tile(i)?.insertAdjacentHTML('beforeend','<small class="sprout">☘ '+(n-g.beats)+'</small>');
  if(g.daily||g.practice)return;
@@ -163,7 +166,7 @@ function advice(){
  if(g.level.paradox&&!g.synced)return L79('悖论 · 分两次各击中一座钟','Paradox · hit only one clock per timeline');
  if(g.freeze)return '凝滞 · 剩余 '+g.freeze+' 次免费交换';
  if(g.echo&&g.marks.some(m=>m.kind==='past'&&g.echo.includes(m.i)))return '紫钟已经记录，换一手直接击中金钟';
- if(g.echo)return '换一手消除，紫格再清一次'+(g.doubleEcho?' ×2':'');
+ if(g.echo)return '换一手消除，金边格再清一次'+(g.doubleEcho?' ×2':'');
  if(g.record?.length&&g.marks.some(m=>(['past','rift'].includes(m.kind)||m.kind==='seal'&&g.previous?.marks?.some(o=>o.kind==='seal'&&o.hp===1))&&g.record.includes(m.i)))return g.sand?'现在倒带，换一手触发回响':'合成道具补充时之砂';
  if(g.marks.length){
   const m=g.marks[0];return {past:'先击中紫钟，倒带后击中金钟',rift:'击中裂隙后倒带，换一手',pump:'沙漏还需 '+m.hp+' 击 · '+(3-g.beats%3)+' 步后恢复',seal:m.hp===2?'先击中封印，破除外壳':'再次命中封印后倒带，换一手'}[m.kind]
@@ -171,7 +174,7 @@ function advice(){
  if(g.vineMask?.size)return '还剩 '+g.vineMask.size+' 处藤蔓 · 在苔上消除即可割除';
 }
 
-const standard=()=>g&&!g.practice&&!g.study&&!g.daily&&!g.infinite&&!g.blitz;
+const standard=()=>g&&!g.drill&&!g.practice&&!g.study&&!g.daily&&!g.infinite&&!g.blitz;
 function setupStats(){
  historyFrames=[];anchorFrames=[];
  if(!standard()||g.metrics)return;
@@ -194,7 +197,7 @@ function trackTurn(res,mode){
 }
 function recordGame(result){
  if(!standard()||!g.metrics||g.logged)return;
- const row={date:new Date().toISOString(),id:g.level.id,result,...g.metrics,...g.metricsSeed,levelVersion:g.revision||78,remaining:remaining79(),shadows:g.shadows||0,opening:g.opening||0,firstTry:g.metrics.attempt===1?1:0,echo:g.echoTotal,peak:g.bestEcho,score:g.score,chain:g.stats.maxChain,moves:g.movesLeft,home:0,next:'',retries:0};
+ const row={partner:g.pal||0,bursts:g.bursts||0,date:new Date().toISOString(),id:g.level.id,result,...g.metrics,...g.metricsSeed,levelVersion:g.revision||78,remaining:remaining79(),shadows:g.shadows||0,opening:g.opening||0,firstTry:g.metrics.attempt===1?1:0,echo:g.echoTotal,peak:g.bestEcho,score:g.score,chain:g.stats.maxChain,moves:g.movesLeft,home:0,next:'',retries:0};
  P.log.push(row);if(P.log.length>400)P.log.shift();
  g.logged=true;save();
 }
@@ -344,7 +347,8 @@ function priorFails(id){
 function story79(e){
  const f=e.story, next=RWLevels[f.future-1];
  const start=f.fails?L79('过去来信 · 失败 '+f.fails+' 次后，钟楼终于响了。','From the past · After '+f.fails+' losses, the bells rang.'):f.special?L79('小雪鸮 · 你的残影在两个时空相遇了。','Owl · Your ghosts met across time.'):e.echo?L79('小雪鸮 · 你让 '+e.echo+' 格棋子再次闪亮。','Owl · You lit up '+e.echo+' tiles twice.'):L79('小雪鸮 · 你留下了 '+e.moves+' 步。','Owl · You saved '+e.moves+' moves.');
- return start+(e.id===100?L79(' 十章的时针已经合拢。',' All ten clocks agree.'):next?'<br>'+L79('未来来信 · 下一站 ','From the future · Next ')+RWI18n.tr(next.name)+' · '+RWI18n.tr(next.marks.length?featureText[next.marks[0].kind][0]:next.diff):'')
+ const note=e.pal>=0&&e.pal<5?pet8(e.pal)+(e.bursts?L79(' · 我们触发了 '+e.bursts+' 次共鸣！',' · We made '+e.bursts+' bursts!'):L79(' · 一起走过第 '+e.id+' 关。',' · We cleared level '+e.id+' together.'))+'<br>':'';
+ return note+start+(e.id===100?L79(' 十章的时针已经合拢。',' All ten clocks agree.'):next?'<br>'+L79('未来来信 · 下一站 ','From the future · Next ')+RWI18n.tr(next.name)+' · '+RWI18n.tr(next.marks.length?featureText[next.marks[0].kind][0]:next.diff):'')
 }
 function remaining79(){return Object.values(g.need).reduce((a,b)=>a+b,0)+g.marks.length+g.crystalMask.size+g.vineMask.size+R.locks(g)+g.echoLeft+Number(g.score<g.level.target)+Number(g.anchorDone===false)}
 function keep79(res){
@@ -353,11 +357,11 @@ function keep79(res){
  const frames=(res.echoed&&g.lastTimeline?[...g.lastTimeline,...historyFrames]:historyFrames).slice(0,32).map(f=>({s:f.score,c:f.cells.map(c=>c.hole?'_':(c.lockHP?11:c.special==='rocket'&&c.dir==='h'?16:specialID[c.special]??c.type).toString(20)).join(''),e:f.echo||[]}));
  delete g.lastTimeline;
  const take=(key,n)=>{if(n>0&&(!reel[key]||reel[key].n<n))reel[key]={id:l.id,n,frames}};
- take('echo',res.echoed);take('fusion',Number(res.resonance));take('chain',res.chain);take('first',Number(!!res.echoed));
+ take('burst',res.burst?.tiles.length);take('echo',res.echoed);take('fusion',Number(res.resonance));take('chain',res.chain);take('first',Number(!!res.echoed));
  if(won){take('finish',Number(!g.movesLeft));take('hard',l.difficulty)}
 }
 function reels79(key){
- const names={first:L79('初次回响','First echo'),fusion:L79('跨时组合','Time fusion'),echo:L79('最大回响','Top echo'),chain:L79('最高连锁','Longest chain'),finish:L79('压哨通关','Last move'),hard:L79('最高难度','Hardest win')};
+ const names={burst:L79('时空共鸣','Resonance'),first:L79('初次回响','First echo'),fusion:L79('跨时组合','Time fusion'),echo:L79('最大回响','Top echo'),chain:L79('最高连锁','Longest chain'),finish:L79('压哨通关','Last move'),hard:L79('最高难度','Hardest win')};
  const r=P.reels?.[key];
  if(!r){
  show('reels',L79('精彩回放','Highlights'),Object.entries(names).map(([k,name])=>P.reels?.[k]?btn('watch-'+k,name+' · '+L79('第 '+P.reels[k].id+' 关','Lv '+P.reels[k].id),true):'<p>☆ '+name+'</p>').join('')+btn('album',L79('时光相册','Album')));return
@@ -419,8 +423,8 @@ function extra79(k){
 }
 
 function sim79(id,i,{delta=0,locks=0,ice=0,colors=6}={}){
- const s=R.create(id,113+i*977),l=s.level;
- if(colors<6||locks){
+ const s=R.create(id,113+i*977);T.adventure(s,{level:1},true);const l=s.level;
+ if(id>6&&(colors<6||locks)){
   s.seed=113+i*977;
   s.cells=RWCore.generateCells({...l,locks:l.locks.slice(locks)},()=>R.random(s)*colors/6);
   for(const b of l.boosts)Object.assign(s.cells[b.i],{special:b.kind,dir:b.dir})
@@ -430,7 +434,9 @@ function sim79(id,i,{delta=0,locks=0,ice=0,colors=6}={}){
   if(RWCore.isColor(s.cells[j])&&!s.crystalMask.has(j)){s.crystalMask.delete(v);s.crystalMask.add(j)}
  }
  const total=s.movesLeft+=delta,open=R.options(s).length;
- for(let k=0;k<70&&(s.movesLeft||s.freeze)&&!R.won(s);k++){
+ for(let k=0;k<70&&(s.movesLeft||s.freeze||R.canUndo(s))&&!R.won(s);k++){
+  const step=T.step(s);
+  if(step){if(step[0]==='undo')R.rewind(s);else R.turn(s,step[0],step[1],null,false);T.advance(s);continue}
   if(s.anchorDone===false&&!s.anchor)R.anchor(s);
   if(s.anchor?.age===2){R.recall(s);continue}
   if(!s.anchor&&s.previous&&s.sand&&(s.echoLeft&&!s.marks.some(m=>m.kind==='past')||s.marks.some(m=>['rift','past','seal'].includes(m.kind)&&s.record?.includes(m.i)))&&R.rewind(s))continue;
