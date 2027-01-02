@@ -1,0 +1,44 @@
+name: Web Checks
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: contracts
+        run: node checks/contracts.cjs
+
+      - name: time
+        run: node checks/time.cjs
+
+      - name: save
+        run: node checks/save.cjs
+
+      - name: regress
+        run: node checks/regress.cjs
+
+      - name: play
+        run: node checks/play.cjs 64
+
+      - name: integrity
+        run: python checks/integrity.py

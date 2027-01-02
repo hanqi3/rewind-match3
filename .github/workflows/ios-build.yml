@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "ios/**"
+      - "site/dist/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
