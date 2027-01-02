@@ -231,8 +231,8 @@ function boot(id,restored=null){
  }
  clearEffects();stopBlitzTimer();lastHud={score:null,moves:null,done:new Set()};
  close();stopHint();chosen=tool=drag=queued=null;busy=false;g=restored?{...restored,level:RWLevels[id-1]}:R.create(id);
- // v72 前的进行中存档没有 vineMask：恢复时按关卡定义重建，避免时之苔目标丢失
- if(restored&&!(g.vineMask instanceof Set))g.vineMask=new Set((g.level.vines||[]).map(v=>v.r*8+v.c));
+ // 恢复存档时确保掩码为 Set；v72 前的旧检查点缺 vineMask，由 migrateMatch 按关卡定义重建
+ if(restored)RWSave.migrateMatch(g,g.level);
  if(!restored){
    if(!P.stars[id]&&id<=6)T.teach(g);
    if(!g.blitz){T.deliver(P,g);for(const key in P.bag)g.tools[key]+=P.bag[key];P.bag={}}

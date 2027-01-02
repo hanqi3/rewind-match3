@@ -197,7 +197,7 @@ function endlessIntro(){
  show('marathon','无尽时空',`<div class="prize">${medal('endless')}</div><h3>最高 ${P.record||0} 分 · ${P.chain||0} 连锁</h3><p>从 20 步开始。每过一段，补 5 步，同时增加时间锁和下段目标。跨段会清除锚点与倒带记录。</p><p>主线存档会保留，离开无尽模式即结算。</p>${btn('run','开始挑战')}`)
 }
 function run(){
- const s=R.create(2);Object.assign(s,{infinite:true,movesLeft:20,need:{0:9e9},echoLeft:0,next:5000,stage:1,sand:3});s.crystalMask.clear();boot(2,s)
+ const s=R.makeModeState('endless');boot(2,s)
 }
 /* ---- 时光竞速：120 秒限时冲分，无步数限制，独立计时与最高分 ---- */
 let blitzTimer=null;
@@ -209,9 +209,7 @@ function blitzIntro(){
  ${btn('runBlitz','开始挑战')}${btn('close','返回庭院',true)}`)
 }
 function startBlitz(){
- const s=R.create(2);
- Object.assign(s,{blitz:{left:120,total:120},movesLeft:9e9,need:{0:9e9},echoLeft:0,sand:4,score:0});
- s.crystalMask.clear();boot(2,s);
+ const s=R.makeModeState('blitz');boot(2,s);
  sfx('win');toast('时光竞速 · 120 秒');
  blitzTimer=setInterval(()=>{
    if(!g||!g.blitz)return stopBlitzTimer();

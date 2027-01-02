@@ -1,39 +1,40 @@
-// Regression guards for v72/v73 fixes. Run: node checks/regress.cjs
-// Covers: endless/blitz turn gates, vineMask lifecycle and level-data integrity,
-// and the pre-v72 checkpoint migration contract. Pure Node, no DOM.
+// Regression guards for v72/v73/v74 fixes. Run: node checks/regress.cjs
+// Covers the shared production code paths directly:
+//   - game.js makeModeState('endless'|'blitz'): turn gates (the v72 endless fix)
+//   - game.js vineMask lifecycle + level data integrity (Time Moss, v72)
+//   - save.js migrateMatch: pre-v72 checkpoint migration contract (the v73 fix)
+//   - wiring: features.js/app.js must keep calling the shared factories
+// Pure Node, no DOM. Deterministic via fixed seeds.
 'use strict';
+const fs=require('fs'),path=require('path');
 require('../site/dist/levels.js');
 const R=require('../site/dist/game.js');
+const RWSave=require('../site/dist/save.js');
 const RWLevels=globalThis.RWLevels;
 let failed=0;
 const check=(name,ok)=>{console.log((ok?'ok   ':'FAIL ')+name);if(!ok)failed++};
 
-function fresh(extra){
-  const g=R.create(2);
-  Object.assign(g,extra);
-  g.crystalMask.clear();
-  return g;
-}
+const SEED=0x5EED;
+const dist=p=>fs.readFileSync(path.join(__dirname,'../site/dist',p),'utf8');
 
-/* ---- 1) Endless & Blitz: unsatisfiable need keeps won() false, turns resolve ---- */
+/* ---- 1) Mode state factory: unsatisfiable need keeps won() false, turns resolve ---- */
 const runs=[
-  ['endless',{infinite:true,movesLeft:20,need:{0:9e9},echoLeft:0,next:5000,stage:1,sand:3}],
-  ['blitz',{blitz:{left:120,total:120},movesLeft:9e9,need:{0:9e9},echoLeft:0,sand:4}]
+  ['endless',()=>R.makeModeState('endless',SEED)],
+  ['blitz',()=>R.makeModeState('blitz',SEED)]
 ];
-for(const [name,extra] of runs){
-  const g=fresh(extra);
-  check(name+': won() is false at start',R.won(g)===false);
+for(const [name,make] of runs){
+  const g=make();
+  check(name+': factory state has won() false at start',R.won(g)===false);
   let ok=false;
-  for(let t=0;t<30&&!ok;t++){
-    const o=R.options(g)[0];
-    if(o&&R.turn(g,o.a,o.b))ok=true;
-  }
-  check(name+': a legal turn resolves',ok);
+  for(const o of R.options(g)){if(R.turn(g,o.a,o.b)){ok=true;break}}
+  check(name+': a legal turn resolves (first viable option taken)',ok);
 }
-/* Documenting the pre-v72 bug shape: empty need flips won() and freezes turns. */
+/* Documenting the pre-v72 bug shape: empty need flips won() and freezes turns.
+   This asserts engine semantics of won(), independent of any caller. */
 {
-  const g=fresh({infinite:true,movesLeft:20,need:{},echoLeft:0,next:5000,stage:1,sand:3});
-  check('regression shape: empty need still makes won() true',R.won(g)===true);
+  const g=R.makeModeState('endless',SEED);
+  g.need={};
+  check('regression shape: empty need makes won() true (engine semantics)',R.won(g)===true);
 }
 
 /* ---- 2) vineMask lifecycle on the four Time Moss levels ---- */
@@ -41,7 +42,7 @@ const vineLevels=[52,59,89,93];
 for(const id of vineLevels){
   const level=RWLevels[id-1];
   check('level '+id+': level.vines matches vineCount',Array.isArray(level.vines)&&level.vines.length===level.vineCount&&level.vineCount>0);
-  const g=R.create(id);
+  const g=R.create(id,SEED+id);
   const n=g.vineMask.size;
   check('level '+id+': create() seeds vineMask from level.vines',n===level.vineCount);
   check('level '+id+': won() blocked while vines remain and the board is otherwise clear',(()=>{
@@ -76,17 +77,29 @@ for(const id of vineLevels){
   check('all levels: vines unique, in-bounds, disjoint from holes/ports/locks/crystals/marks/boosts',ok);
 }
 
-/* ---- 4) Checkpoint round-trip and the pre-v72 migration contract ---- */
+/* ---- 4) save.js migrateMatch: serialization round-trip and pre-v72 migration ---- */
 {
-  const g=R.create(52);
+  const g=R.create(52,SEED);
   const cp=JSON.parse(JSON.stringify({...g,level:g.level.id},(k,v)=>v instanceof Set?[...v]:v));
   check('checkpoint: vineMask serializes to an index array',Array.isArray(cp.vineMask)&&cp.vineMask.length===g.vineMask.size);
-  const revived=new Set(cp.vineMask);
-  check('checkpoint: reviver round-trips vineMask',revived.size===g.vineMask.size&&[...revived].every(i=>g.vineMask.has(i)));
+  const revived=RWSave.migrateMatch(JSON.parse(JSON.stringify(cp)),RWLevels[cp.level-1]);
+  check('checkpoint: migrateMatch round-trips vineMask',revived.vineMask instanceof Set&&revived.vineMask.size===g.vineMask.size&&[...revived.vineMask].every(i=>g.vineMask.has(i)));
+  check('checkpoint: migrateMatch round-trips crystalMask',revived.crystalMask instanceof Set&&revived.crystalMask.size===g.crystalMask.size);
   delete cp.vineMask;
-  const migrated=new Set((RWLevels[cp.level-1].vines||[]).map(v=>v.r*8+v.c));
-  check('migration: pre-v72 checkpoint rebuilds the identical vineMask',migrated.size===g.vineMask.size&&[...migrated].every(i=>g.vineMask.has(i)));
+  const migrated=RWSave.migrateMatch(JSON.parse(JSON.stringify(cp)),RWLevels[cp.level-1]);
+  check('migration: pre-v72 checkpoint rebuilds the identical vineMask',migrated.vineMask instanceof Set&&migrated.vineMask.size===g.vineMask.size&&[...migrated.vineMask].every(i=>g.vineMask.has(i)));
+  check('migration: migrateMatch is idempotent',RWSave.migrateMatch(migrated,RWLevels[cp.level-1]).vineMask===migrated.vineMask);
+}
+
+/* ---- 5) Wiring: business code must keep using the shared factories ---- */
+{
+  const feat=dist('features.js'),app=dist('app.js');
+  check('wiring: features.js run() uses makeModeState(\'endless\')',/makeModeState\('endless'\)/.test(feat));
+  check('wiring: features.js startBlitz() uses makeModeState(\'blitz\')',/makeModeState\('blitz'\)/.test(feat));
+  check('wiring: features.js no longer hand-rolls an empty need',!/need:\{\}/.test(feat));
+  check('wiring: app.js restore path calls RWSave.migrateMatch',/RWSave\.migrateMatch/.test(app));
+  check('wiring: app.js no longer inlines the vineMask rebuild',/new Set\(\(g\.level\.vines/.test(app)===false);
 }
 
 if(failed){console.log('regress: '+failed+' FAILED');process.exit(1)}
-console.log('Passed endless/blitz gates, vineMask lifecycle, level data integrity and checkpoint migration');
+console.log('Passed mode factories, vineMask lifecycle, level data integrity, migration contract and wiring');

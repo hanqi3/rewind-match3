@@ -61,6 +61,18 @@ function decode(code){
   if(version>SCHEMA)return {ok:false,error:'这个恢复码来自更新的版本，请先刷新游戏再导入'};
   return {ok:true,meta:normalize(payload.meta),schemaVersion:version,exportedAt:typeof payload.exportedAt==='string'?payload.exportedAt:''};
 }
-root.RWSave={normalize,encode,decode,checksum,SCHEMA};
+
+// v72 前的进行中存档没有 vineMask（schema 仍为 6 不走迁移分支）。
+// 恢复存档时调用：确保两个掩码都是 Set，缺失的按关卡定义重建。
+function migrateMatch(match, level){
+  const src=isObj(match)?match:{};
+  if(!(src.crystalMask instanceof Set))
+    src.crystalMask=new Set(Array.isArray(src.crystalMask)?src.crystalMask:((level&&level.crystals)||[]).map(p=>p.r*8+p.c));
+  if(!(src.vineMask instanceof Set))
+    src.vineMask=new Set(Array.isArray(src.vineMask)?src.vineMask:((level&&level.vines)||[]).map(p=>p.r*8+p.c));
+  return src;
+}
+
+root.RWSave={normalize,encode,decode,checksum,SCHEMA,migrateMatch};
 if(typeof module!=='undefined')module.exports=root.RWSave;
 })(globalThis);

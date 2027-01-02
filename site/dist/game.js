@@ -225,6 +225,16 @@ function aim(g,i){
   const hit=C.expandBlast(copy,[i],{},()=>random(copy));
   return [...hit.toClear,...hit.lockDamage.keys()];
 }
-root.Rewind={anchor,recall,stasis,key,aim,create,turn,options,won,locks,rewind,adjacent,frame,random};
+
+// 无尽/竞速共用一个状态工厂：need 用不可满足的有限大数，保证 won() 恒为 false。
+// features.js 的 run()/startBlitz() 与 checks/regress.cjs 共同调用，避免状态定义漂移。
+function makeModeState(kind,seed=Date.now()){
+  const g=create(2,seed);
+  if(kind==='endless')Object.assign(g,{infinite:true,movesLeft:20,need:{0:9e9},echoLeft:0,next:5000,stage:1,sand:3});
+  else if(kind==='blitz')Object.assign(g,{blitz:{left:120,total:120},movesLeft:9e9,need:{0:9e9},echoLeft:0,sand:4,score:0});
+  g.crystalMask.clear();
+  return g;
+}
+root.Rewind={anchor,recall,stasis,key,aim,create,turn,options,won,locks,rewind,adjacent,frame,random,makeModeState};
 if(typeof module!=='undefined')module.exports=root.Rewind;
 })(globalThis);
