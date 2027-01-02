@@ -13,7 +13,7 @@ const pic8=i=>'<i class="pet8 p8'+i+'" aria-hidden="true"></i>';
 const active8=()=>T.unlocked(P,P.pal)?P.pal:0;
 function roster8(id=0,focus=active8()){
  const open=T.unlocked(P,focus),p=active8();
- const items=T.gates.map((gate,i)=>'<button class="palCard '+(focus===i?'cur8 ':'')+(T.unlocked(P,i)?'':'locked8')+'" data-act="see8-'+i+'-'+id+'" aria-label="'+pet8(i)+'">'+pic8(i)+'<b>'+(T.unlocked(P,i)?p===i?'✓':pet8(i).split(' · ')[RWI18n.lang==='en'?0:1]:L79('关 ','Lv ')+gate)+'</b></button>').join('');
+ const items=T.gates.map((gate,i)=>'<button class="palCard '+(focus===i?'cur8 ':'')+(T.unlocked(P,i)?'':'locked8')+'" data-act="see8-'+i+'-'+id+'" aria-label="'+pet8(i)+'">'+pic8(i)+'<b>'+(T.unlocked(P,i)?p===i?'✓':pet8(i).split(' · ')[RWI18n.lang==='en'?0:1]:L79('第'+gate+'关','Lv '+gate))+'</b></button>').join('');
  const next=T.gates.findIndex((n,i)=>!T.unlocked(P,i));
  show('crew',L79('时光伙伴','Time friends'),'<div class="stage8">'+pic8(focus)+'<b>'+pet8(focus)+'</b><small>'+pet8(focus,4)+'</small></div><div class="squad8">'+items+'</div><p class="info8">'+pet8(focus,2)+'</p>'+
  (open?btn('pick8-'+focus+'-'+id,p===focus?L79('正在同行 · 返回','Together · Back'):L79('带上伙伴','Travel together')):'<div class="loot">'+L79('通过第 '+T.gates[focus]+' 关解救','Rescue after level '+T.gates[focus])+'</div>')+
@@ -53,7 +53,7 @@ function handle8(k){
  if(cmd==='train8')drill8(+n);
  else if(g?.drill&&['restart','retry'].includes(k))drill8(g.pal);
  else if(g?.drill&&['pin','ice'].includes(k))toast(L79('练习中仅使用伙伴能力','Only friend skills in practice'));
- else if(cmd==='crew'){delete P.newPal;save();roster8(+n||0)}
+ else if(cmd==='crew'){const fresh=P.newPal;delete P.newPal;save();roster8(+n||0,T.unlocked(P,fresh)?fresh:active8())}
  else if(cmd==='see8')roster8(+id,+n);
  else if(cmd==='join8'||cmd==='pick8'){
   if(T.unlocked(P,+n))P.pal=+n;

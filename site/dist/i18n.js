@@ -315,7 +315,7 @@ const RULES=[
 ];
 
 function tr(text){
-  if(typeof text!=='string'||!CJK.test(text))return text;
+  if(lang!=='en'||typeof text!=='string'||!CJK.test(text))return text;
   const lead=text.match(/^\s*/)[0], trail=text.slice(lead.length).match(/\s*$/)[0];
   const core=text.slice(lead.length,text.length-trail.length);
   const hit=DICT[core];

@@ -30,3 +30,9 @@
 #screen #board .tile.area8{background:#b955ff91;box-shadow:inset 0 0 0 3px #ffe370,inset 0 0 14px #c950ff,0 0 12px #cb64ff;filter:brightness(1.24);border-radius:14%;z-index:7}
 .ring8{position:absolute;translate:-50% -50%;display:grid;place-items:center;width:var(--u);height:var(--u);border-radius:50%;border:2px dashed #fff49f;background:radial-gradient(#fff9cf,#fad4ff5c,#c454ff9c);box-shadow:0 0 12px #ffe679,inset 0 0 6px #ffe87c;color:white;font-size:calc(.65 * var(--u))}
 @media(prefers-reduced-motion:reduce){.stage8 .pet8{animation:none}}
+.squad8 .palCard{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;gap:3px}
+.squad8 .palCard b{font-size:min(2.8cqw,12px);line-height:1.2;white-space:nowrap}
+#screen .stage8 b,#screen .stage8 small{color:#fff;text-shadow:0 1px 3px #1a3777,1px 1px 2px #192974}
+.stage8 b{background:#174d9de0;padding:3px 15px;border-radius:18px}
+#screen .stage8 small{padding-top:3px}
+#screen .timebar .buddy8~button:disabled{display:none}

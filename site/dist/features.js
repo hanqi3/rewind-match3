@@ -106,12 +106,12 @@ function timeBar(){
  const el=$('.timebar');
  if(g.blitz){
    const t=g.blitz.left||0,urgent=t<=15?' urgent':'';
-   el.innerHTML=`<button data-act="clock" class="blitzClock${urgent}">${L79('回响 ×1.5','Echo ×1.5')}</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice">${medal('stasis')}${g.blitz.still>Date.now()?L79('暂停中','Frozen'):L79('停 5秒 −3','5s −3')}</button>`;
+   el.innerHTML=`<button data-act="clock" class="blitzClock${urgent}">${L79('回响 ×1.5','Echo ×1.5')}</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice" ${g.drill||g.story&&!ice?"disabled":""}>${medal('stasis')}${g.blitz.still>Date.now()?L79('暂停中','Frozen'):L79('停 5秒 −3','5s −3')}</button>`;
    document.body.classList.toggle('frozen',!!g.freeze);
    return;
  }
  const a=g.anchor,open=g.infinite||g.level.id>=31||P.level>=31||g.freeAnchor,ice=g.infinite||g.level.id>=6||P.level>=6;
- el.innerHTML=`${g.story?'<button class="buddy8" data-act="skill8" aria-label="'+pet8(g.pal||0)+'">'+pic8(g.pal||0)+(g.echo&&!g.altered&&(g.pal>=2||g.delayGift)?'<b>!</b>':'')+'</button>':''}<button data-act="pin" >${medal('anchor')}${a?'返回 · '+a.age+'/3':open?'锚点 '+(g.freeAnchor?'免费':'−2'):'31 关'}</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice">${medal('stasis')}${g.freeze?'免费 '+g.freeze+' 手':ice?'凝滞 −3':'6 关'}</button>`;
+ el.innerHTML=`${g.story?'<button class="buddy8" data-act="skill8" aria-label="'+pet8(g.pal||0)+'">'+pic8(g.pal||0)+(g.echo&&!g.altered&&(g.pal>=2||g.delayGift)?'<b>!</b>':'')+'</button>':''}<button data-act="pin" ${g.drill||g.story&&!open?"disabled":""}>${medal('anchor')}${a?'返回 · '+a.age+'/3':open?'锚点 '+(g.freeAnchor?'免费':'−2'):'31 关'}</button><button data-act="clock">${gem(10)}${g.sand}/6</button><button data-act="ice" ${g.drill||g.story&&!ice?"disabled":""}>${medal('stasis')}${g.freeze?'免费 '+g.freeze+' 手':ice?'凝滞 −3':'6 关'}</button>`;
  document.body.classList.toggle('frozen',!!g.freeze);
 }
 let historyFrames=[],anchorFrames=[];
