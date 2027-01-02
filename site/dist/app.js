@@ -169,15 +169,15 @@ function goalItems(f){
  const items=[];
  const add=(key,cls,aria,html,text,done)=>items.push({key,cls,aria,html,text:text==null?null:String(text),done:!!done});
  for(const m of f.marks)add('mark:'+m.kind+':'+m.i,'symbol',featureText[m.kind][0],medal(m.kind)+'<b>'+m.hp+'</b>',m.hp,false);
- if(g.blitz){add('blitz','','限时冲分','<span>限时冲分</span>',null,false);return items}
- else if(g.infinite){add('stage','','无尽进度','第 '+g.stage+' 段<br>目标 '+g.next+' 分',null,false);return items}
+ if(g.blitz){add('blitz','','','<span>限时冲分</span>',null,false);return items}
+ else if(g.infinite){add('stage','','','第 '+g.stage+' 段<br>目标 '+g.next+' 分',null,false);return items}
  if(g.level.echoGoal&&f.echoLeft!=null)add('echo','echoGoal','还需回响 '+f.echoLeft+' 格','<span>回响</span><b>'+(f.echoLeft||'✓')+'</b>',f.echoLeft||'✓',!f.echoLeft);
  if(g.level.vineCount)add('vine','vineGoal','还需清除 '+f.vines.length+' 处藤蔓',medal('vine')+'<b>'+(f.vines.length||'✓')+'</b>',f.vines.length||'✓',!f.vines.length);
  const list=Object.entries(f.need);
  if(g.level.crystalCount)list.push([15,f.ice.length]);
  if(g.level.lockCount)list.push([11,f.locks]);
  if(g.level.target)list.unshift([14,Math.max(0,g.level.target-f.score)]);
- for(const [id,count] of list)add(id===14?'target':id===15?'ice':id===11?'lock':'need:'+id,id===14?'pointsLeft':'',id===14?'还差 '+count+' 分':'',(id===14?'<span>还差</span>':gem(id))+'<b>'+(count||'✓')+'</b>',count||'✓',!count);
+ for(const [id,count] of list)add(id===14?'target':id===15?'ice':id===11?'lock':'need:'+id,id===14?'pointsLeft':'','',(id===14?'<span>还差</span>':gem(id))+'<b>'+(count||'✓')+'</b>',count||'✓',!count);
  return items;
 }
 const goalWrap=i=>'<div class="goal '+i.cls+(i.done?' done':'')+'"'+(i.key?' data-goal="'+i.key+'"':'')+(i.aria?' aria-label="'+i.aria+'"':'')+'>'+i.html+'</div>';
@@ -190,14 +190,21 @@ function hud(f=R.frame(g)){
  if(!g.study)timeBar();
  const goals=$('.goals');
  const items=goalItems(f);
- (window.__t=window.__t||[]).push('hud items='+items.length);
  // 结构未变时复用既有节点：只改数字与 done 态，完成动画不被相邻波次的刷新打断。
  const have=[...goals.children].map(el=>el.dataset.goal);
  const same=have.length===items.length&&items.every((it,i)=>it.key===have[i]);
  if(same){
    items.forEach((it,i)=>{
      const el=goals.children[i];
-     if(it.text!=null){const b=el.querySelector('b');if(b&&b.textContent!==it.text)b.textContent=it.text}
+     if(it.text!=null){
+       const b=el.querySelector('b');
+       if(b&&b.textContent!==it.text)b.textContent=it.text;
+     }else if(el.dataset.rich!==it.html){
+       // 无 <b> 的动态文本目标（如无尽第 N 段/下段分数）同步内容，并交由 i18n 观察器自动翻译。
+       el.innerHTML=it.html;el.dataset.rich=it.html;
+     }
+     if(it.aria){if(el.getAttribute('aria-label')!==it.aria)el.setAttribute('aria-label',it.aria)}
+     else if(el.hasAttribute('aria-label'))el.removeAttribute('aria-label');
      el.classList.toggle('done',it.done);
    });
  }else goals.innerHTML=items.map(goalWrap).join('');
