@@ -160,3 +160,17 @@ h2{font-size:26px;letter-spacing:.06em;margin:5px 0 15px;text-shadow:var(--strok
 @container game (max-aspect-ratio:11/10){.tasks{min-width:45%}.goal span{font-size:14px}.score b{font-size:15px}.panel .well{padding-inline:3px}.goal{min-width:26px}.moves label{white-space:nowrap}}
 @container game (min-aspect-ratio:11/10) and (max-aspect-ratio:7/5){.panel{padding-inline:6px}.goal img{width:35px}.goal{font-size:17px}.tasks label{font-size:18px}.layout{gap:1.8cqw}.bank{font-size:min(2cqw,22px)}}
 @container game (max-height:600px) and (min-aspect-ratio:11/10){.layout{left:calc(var(--side) + 27px);right:calc(var(--side) + 27px)}.panel{min-width:140px}.bank{font-size:14px}.gamebar{z-index:1}.gamebar .round{width:36px}.goal img{width:28px}.goal,.goal span{font-size:14px}}
+
+/* New-only surfaces: save codec dialog, recovery fallback. */
+.paper .code{width:100%;min-height:118px;margin:8px 0 4px;padding:9px 10px;border:2px solid #e2b565;border-radius:12px;background:#fffef7;color:#2c3f58;font:600 13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.02em;resize:vertical;word-break:break-all;text-align:left}
+.paper .code:focus-visible{outline:3px solid #239ffa;outline-offset:2px}
+.paper .note{margin:8px auto 0;font-size:13.5px;line-height:1.55;font-weight:600;color:#68788f;min-height:1.5em}
+.paper .note.bad{color:#c0392b}
+.paper .warn{color:#b3401d}
+#recover{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;background:#102657d9;backdrop-filter:blur(5px);color:var(--ink);font-family:inherit}
+#recover .recover-card{width:min(92vw,380px);max-height:86vh;overflow:auto;padding:20px 18px 18px;border:4px solid #ffeb8e;border-radius:26px;background:linear-gradient(#46bfff,#1d80e9 68%,#165dc9);box-shadow:0 10px 26px #0006;text-align:center;color:white}
+#recover h2{margin:2px 0 12px}
+#recover p{margin:0 auto 12px;padding:0 4px;font-size:15.5px;line-height:1.6;font-weight:650;color:#fffdf0;text-shadow:0 1px 0 #12438aa8}
+#recover .primary,#recover .secondary{display:flex;justify-content:center;width:100%;margin:9px 0;padding:.55em;border:3px solid #fff6bb;border-radius:16px;color:white;font-size:19px;font-weight:800}
+#recover .primary{background:linear-gradient(#ffe066,#ffb703 55%,#f08c00);box-shadow:inset 0 3px 0 #fff9,0 0 0 2px #e8881c,0 4px 0 2px #975019;text-shadow:0 2px 0 #945200}
+#recover .secondary{background:linear-gradient(#53eaff,#28b3ff 47%,#198bf9 51%,#298efb);box-shadow:inset 0 3px 0 #ffffff80,0 0 0 2px #e39723,0 4px 0 2px #975019;text-shadow:var(--stroke)}

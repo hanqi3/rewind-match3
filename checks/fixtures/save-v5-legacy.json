@@ -1,0 +1,17 @@
+{
+  "level": 37,
+  "coins": 128,
+  "stars": { "1": 3, "2": 3, "3": 2, "4": 3, "5": 2, "10": 3, "36": 2 },
+  "stats": { "bestScore": 8400, "maxChain": 6 },
+  "music": true,
+  "sound": false,
+  "haptics": true,
+  "hints": true,
+  "learned": true,
+  "repairs": { "1": [true, true, false, false, false] },
+  "post": { "stamps": 4, "letters": 2, "history": [], "flight": null },
+  "bag": {},
+  "log": [
+    { "id": 36, "result": "win", "attempt": 2, "moves": 5, "sand": 1, "reward": 80 }
+  ]
+}

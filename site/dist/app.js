@@ -2,10 +2,35 @@
 const $=s=>document.querySelector(s), main=$('main'),dialog=$('dialog'),R=Rewind,A=RWAudio,meta=RWLevelMeta;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const P={level:1,coins:60,stars:{},stats:{},music:true,sound:true,haptics:true,hints:true};
-try{Object.assign(P,JSON.parse(localStorage.getItem('rw_meta_v1')||'{}'))}catch{}
+try{Object.assign(P,RWSave.normalize(JSON.parse(localStorage.getItem('rw_meta_v1')||'{}')))}catch{}
 P.level=Math.min(100,Math.max(1,Number(P.level)||1));
 T.init(P);
-function save(){try{localStorage.setItem('rw_meta_v1',JSON.stringify(P))}catch{}}
+let storageWarned=false;
+function save(){
+  try{localStorage.setItem('rw_meta_v1',JSON.stringify(P));return true}
+  catch(e){if(!storageWarned){storageWarned=true;try{toast('进度未能保存，请到设置里导出存档')}catch{}}return false}
+}
+function recoverScreen(err){
+  if(document.getElementById('recover'))return;
+  try{console.error('Rewind failed:',err)}catch{}
+  const box=document.createElement('div');
+  box.id='recover';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','recover-title');
+  box.innerHTML=`<div class="recover-card"><h2 id="recover-title">出了点状况</h2><p>游戏遇到了意外错误。进度仍保存在本机，通常返回主页即可继续。</p><button type="button" class="primary" data-recover="home">返回主页</button><button type="button" class="secondary" data-recover="match">清除本局存档</button><button type="button" class="secondary" data-recover="reset">重置全部进度</button><p class="note">重置会删除本机全部存档，且无法撤销。定期导出存档可以避免丢失。</p></div>`;
+  box.addEventListener('click',e=>{
+    const b=e.target.closest('[data-recover]');if(!b)return;
+    const how=b.dataset.recover;
+    try{
+      if(how==='match'){delete P.match;localStorage.setItem('rw_meta_v1',JSON.stringify(P))}
+      if(how==='reset')localStorage.removeItem('rw_meta_v1');
+    }catch{}
+    if(how==='home'){box.remove();try{home()}catch{location.reload()}return}
+    location.reload();
+  });
+  try{if(dialog&&dialog.open)dialog.close();if(main)main.inert=false}catch{}
+  document.body.append(box);
+}
+window.addEventListener('error',e=>{if(e&&e.error)recoverScreen(e.error)});
+window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;if(r&&r.name==='AbortError'){e.preventDefault();return}recoverScreen(r)});
 // One local checkpoint, committed after a resolved turn. Never replay a reward.
 function checkpoint(){
  if(g?.practice||g?.study||g?.daily||g?.infinite)return;
@@ -15,9 +40,14 @@ function checkpoint(){
 }
 function resume(){
  const m=P.match;
- if(!m||!RWLevels[m.level-1]||m.level>P.level||m.cells?.length!==64)return boot(P.level);
- const saved=JSON.parse(JSON.stringify(m),(k,v)=>k==='crystalMask'?new Set(v):v);
- boot(saved.level,saved);
+ try{
+  if(!m||!RWLevels[m.level-1]||m.level>P.level||m.cells?.length!==64)return boot(P.level);
+  const saved=JSON.parse(JSON.stringify(m),(k,v)=>k==='crystalMask'?new Set(v):v);
+  boot(saved.level,saved);
+ }catch(err){
+  console.error('Rewind discarded an unreadable checkpoint',err);
+  delete P.match;save();boot(P.level);
+ }
 }
 const paths={
  gear:'M10 1H14L15 4L17 5L20 4L22 8L20 10V14L22 16L20 20L17 19L15 20L14 23H10L9 20L7 19L4 20L2 16L4 14V10L2 8L4 4L7 5L9 4Z M16 12A4 4 0 1 0 8 12A4 4 0 1 0 16 12Z',
@@ -72,8 +102,56 @@ function show(kind,title,html,back='close'){
 function close(){modal='';dialog.close();main.inert=false;$('#screen').classList.remove('popup');if(g&&!busy)hintLater()}
 function settings(){
   const on=(k,label)=>`<button class="setting" data-act="set-${k}" role="switch" aria-checked="${!!P[k]}">${label}<i></i></button>`;
+  const saveRow=`<div class="row saveRow">${btn('exportSave','导出存档',true)}${btn('importSave','导入存档',true)}</div>`;
   show('settings',g?'暂停游戏':'游戏设置',`<div class="settings">${on('music','背景音乐')+on('sound','消除音效')+on('haptics','触感反馈')+on('hints','交换提示')}</div>
-  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>':`<p>已通关 ${Object.keys(P.stars).length} / 100　最高分 ${P.stats.bestScore||0}</p><button class="plain version" data-act="analytics">仅在本机保存 · Rewind 6.0</button>`}`)
+  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>'+saveRow:`<p>已通关 ${Object.keys(P.stars).length} / 100　最高分 ${P.stats.bestScore||0}</p>${saveRow}<button class="plain version" data-act="analytics">仅在本机保存 · Rewind 6.0</button>`}`)
+}
+let pendingImport=null;
+async function copyText(text){
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true}}catch{}
+  try{
+    const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(ta);
+    ta.select();ta.setSelectionRange(0,text.length);
+    const ok=document.execCommand('copy');ta.remove();return ok;
+  }catch{return false}
+}
+function exportSave(){
+  const code=RWSave.encode(P);
+  show('save','导出存档',`<p>这段恢复码包含全部进度：关卡、金币、星级、庭院和未完成的一局。把它存到备忘录，或发给自己的文件传输助手。</p>
+  <textarea id="save-code" class="code" readonly aria-label="存档恢复码">${code}</textarea>
+  <div class="row"><button class="primary" data-act="copyCode">复制恢复码</button></div>
+  <p class="note" id="save-note">新设备或清除缓存后，用「导入存档」粘贴即可恢复。请勿公开分享，任何人都能借此读取你的进度。</p>
+  ${btn('settings','返回',true)}`,'settings');
+  const ta=$('#save-code');if(ta){ta.focus({preventScroll:true});ta.setSelectionRange(0,0)}
+}
+function importSave(){
+  pendingImport=null;
+  show('save','导入存档',`<p>粘贴之前导出的恢复码。导入会覆盖本机当前进度。</p>
+  <textarea id="save-code" class="code" placeholder="粘贴以 RW1. 开头的恢复码" aria-label="粘贴恢复码"></textarea>
+  <div class="row"><button class="primary" data-act="importCheck">校验并继续</button></div>
+  <p class="note" id="save-note">恢复码只在本机校验，不会上传到任何服务器。</p>
+  ${btn('settings','返回',true)}`,'settings');
+  $('#save-code')?.focus({preventScroll:true});
+}
+function importCheck(){
+  const note=$('#save-note');
+  const res=RWSave.decode($('#save-code')?.value||'');
+  if(!res.ok){if(note){note.textContent=res.error;note.classList.add('bad')}return}
+  pendingImport=res;
+  const when=res.exportedAt&&!isNaN(new Date(res.exportedAt))?new Date(res.exportedAt):null;
+  const stamp=when?` · 导出 ${when.getFullYear()}-${String(when.getMonth()+1).padStart(2,'0')}-${String(when.getDate()).padStart(2,'0')}`:'';
+  show('save','确认导入',`<p>本机当前：第 ${P.level} 关 · 金币 ${P.coins} · 已获星 ${Object.keys(P.stars||{}).length} 关${P.match?' · 有一局未完成':''}</p>
+  <p>恢复码：第 ${res.meta.level} 关 · 金币 ${res.meta.coins} · 已获星 ${Object.keys(res.meta.stars||{}).length} 关${stamp}</p>
+  <p class="warn">导入后本机进度会被完全覆盖，且无法撤销。</p>
+  <p class="note" id="save-note"></p>
+  ${btn('importApply','覆盖并导入')}${btn('importSave','返回重贴',true)}`,'settings');
+}
+function importApply(){
+  if(!pendingImport)return;
+  const meta=pendingImport.meta;pendingImport=null;
+  try{localStorage.setItem('rw_meta_v1',JSON.stringify(meta));location.reload()}
+  catch(e){const note=$('#save-note');if(note){note.textContent='写入失败：当前浏览器不允许保存，请检查隐私模式或存储空间。';note.classList.add('bad')}}
 }
 function map(ch=RWLevels[P.level-1].chapter){
   chapter=ch;const l=meta.chapters[ch-1];
@@ -275,6 +353,18 @@ function action(k){
  case 'skip':delete g.lesson;checkpoint();close();draw();hud();hintLater();break;
  case 'rescue':case 'undo':undo();break;
  case 'extra':if(!g.bought&&P.coins>=100){P.coins-=100;g.bought=true;g.movesLeft+=5;g.previous=null;checkpoint();close();hud()}break;
+ case 'exportSave':exportSave();break;
+ case 'importSave':importSave();break;
+ case 'importCheck':importCheck();break;
+ case 'importApply':importApply();break;
+ case 'copyCode':{
+   const ta=$('#save-code'),note=$('#save-note');
+   if(ta)copyText(ta.value).then(ok=>{
+     if(!ok){ta.focus();ta.select();ta.setSelectionRange(0,ta.value.length)}
+     if(note){note.textContent=ok?'已复制到剪贴板。':'当前环境无法自动复制，已选中全文，请长按或按 Ctrl+C 手动复制。';note.classList.toggle('bad',!ok)}
+   });
+   break;
+ }
  }
 }
 document.addEventListener('click',e=>{const k=e.target.closest('[data-act]');if(k&&!k.disabled)action(k.dataset.act)});
@@ -389,7 +479,7 @@ function unitScale(){const el=$('#screen');return el.offsetWidth/el.getBoundingC
 function fx(cls,i,body,frames,ms,delay=0){
  const el=document.createElement('div'),box=tile(i).getBoundingClientRect(),scr=$('#screen').getBoundingClientRect(),scale=unitScale();
  el.className=cls;el.innerHTML=body;el.style.cssText=`left:${(box.left-scr.left+box.width/2)*scale}px;top:${(box.top-scr.top+box.height/2)*scale}px;--u:${box.width*scale}px`;
- $('#effects').append(el);el.animate(frames,{duration:duration(ms),delay:duration(delay),fill:'forwards',easing:'ease-out'}).finished.then(()=>el.remove());
+ $('#effects').append(el);el.animate(frames,{duration:duration(ms),delay:duration(delay),fill:'forwards',easing:'ease-out'}).finished.then(()=>el.remove(),()=>el.remove());
  if(delay)el.animate([{opacity:0},{opacity:0}],duration(delay))
 }
 function callout(text){
@@ -519,6 +609,10 @@ async function move(a,b,mode=null){
  if(queued){const q=queued;queued=null;if(performance.now()-q.time<500)move(q.a,q.b)}
 }
 home();
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
+ let dir=location.pathname.replace(/site\/dist\/(index\.html)?$/,'');if(!dir.endsWith('/'))dir+='/';
+ addEventListener('load',()=>{navigator.serviceWorker.register(dir+'sw.js').catch(()=>{})},{once:true});
+}
 if(window.webkit?.messageHandlers?.impact){
  const mode=new URLSearchParams(location.search).get('demo');
  if(mode==='map')map();
