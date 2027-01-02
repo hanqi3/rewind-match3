@@ -161,7 +161,10 @@ h2{font-size:26px;letter-spacing:.06em;margin:5px 0 15px;text-shadow:var(--strok
 @container game (min-aspect-ratio:11/10) and (max-aspect-ratio:7/5){.panel{padding-inline:6px}.goal img{width:35px}.goal{font-size:17px}.tasks label{font-size:18px}.layout{gap:1.8cqw}.bank{font-size:min(2cqw,22px)}}
 @container game (max-height:600px) and (min-aspect-ratio:11/10){.layout{left:calc(var(--side) + 27px);right:calc(var(--side) + 27px)}.panel{min-width:140px}.bank{font-size:14px}.gamebar{z-index:1}.gamebar .round{width:36px}.goal img{width:28px}.goal,.goal span{font-size:14px}}
 
-/* New-only surfaces: save codec dialog, recovery fallback. */
+/* New-only surfaces: save codec dialog, recovery fallback, settings record row. */
+.paper .record{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:12px 6px 2px;font-size:16px;line-height:1.5;font-weight:650}
+.paper .langBtn{margin-top:2px;font-size:14px}
+.paper .saveRow .secondary{font-size:clamp(15px,4vw,19px);padding:.55em .25em;min-width:0}
 .paper .code{width:100%;min-height:118px;margin:8px 0 4px;padding:9px 10px;border:2px solid #e2b565;border-radius:12px;background:#fffef7;color:#2c3f58;font:600 13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.02em;resize:vertical;word-break:break-all;text-align:left}
 .paper .code:focus-visible{outline:3px solid #239ffa;outline-offset:2px}
 .paper .note{margin:8px auto 0;font-size:13.5px;line-height:1.55;font-weight:600;color:#68788f;min-height:1.5em}

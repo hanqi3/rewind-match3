@@ -103,8 +103,9 @@ function close(){modal='';dialog.close();main.inert=false;$('#screen').classList
 function settings(){
   const on=(k,label)=>`<button class="setting" data-act="set-${k}" role="switch" aria-checked="${!!P[k]}">${label}<i></i></button>`;
   const saveRow=`<div class="row saveRow">${btn('exportSave','导出存档',true)}${btn('importSave','导入存档',true)}</div>`;
+  const langRow=`<button class="plain langBtn" data-act="lang">语言：中文 / English</button>`;
   show('settings',g?'暂停游戏':'游戏设置',`<div class="settings">${on('music','背景音乐')+on('sound','消除音效')+on('haptics','触感反馈')+on('hints','交换提示')}</div>
-  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>'+saveRow:`<p>已通关 ${Object.keys(P.stars).length} / 100　最高分 ${P.stats.bestScore||0}</p>${saveRow}<button class="plain version" data-act="analytics">仅在本机保存 · Rewind 6.0</button>`}`)
+  ${g?btn('close','继续游戏')+(T.step(g)?btn('skip','跳过引导',true):'')+'<div class="row">'+btn('restart','重玩',true)+btn('home','主页',true)+'</div>'+saveRow+langRow:`<p class="record"><span>已通关 ${Object.keys(P.stars).length} 关</span><span>最高得分 ${P.stats.bestScore||0}</span></p>${saveRow}${langRow}<button class="plain version" data-act="analytics">仅在本机保存 · Rewind 6.0</button>`}`)
 }
 let pendingImport=null;
 async function copyText(text){
@@ -357,6 +358,7 @@ function action(k){
  case 'importSave':importSave();break;
  case 'importCheck':importCheck();break;
  case 'importApply':importApply();break;
+ case 'lang':try{RWI18n.toggle()}catch{}break;
  case 'copyCode':{
    const ta=$('#save-code'),note=$('#save-note');
    if(ta)copyText(ta.value).then(ok=>{
