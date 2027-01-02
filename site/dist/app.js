@@ -99,7 +99,7 @@ function show(kind,title,html,back='close'){
   dialog.querySelector('button:enabled')?.focus({preventScroll:true});
   dialog.scrollTop=0;dialog.querySelector('.paper').scrollTop=0;
 }
-function close(){modal='';dialog.close();main.inert=false;$('#screen').classList.remove('popup');if(g&&!busy)hintLater()}
+function close(){modal='';dialog.close();main.inert=false;$('#screen').classList.remove('popup');if(g&&!busy&&$('#guide'))hintLater()}
 function settings(){
   const on=(k,label)=>`<button class="setting" data-act="set-${k}" role="switch" aria-checked="${!!P[k]}">${label}<i></i></button>`;
   const saveRow=`<div class="row saveRow">${btn('exportSave','导出存档',true)}${btn('importSave','导入存档',true)}</div>`;
@@ -328,7 +328,7 @@ function stopHint(){
  clearTimeout(timer);document.querySelectorAll('.hint,.target').forEach(e=>e.classList.remove('hint','target'));
 }
 function hintLater(first=false){
- stopHint();if(!g||busy||modal)return;$('#guide').textContent=tip();
+ stopHint();const gd=$('#guide');if(!g||busy||modal||!gd)return;gd.textContent=tip();
  teachMarks();if(T.step(g)||g.daily||g.practice||!P.hints||tool||chosen!=null)return;
  timer=setTimeout(()=>{
    if(!g||busy||modal||drag)return;
